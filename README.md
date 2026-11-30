@@ -83,13 +83,18 @@ all published posts. The Urban Cruise website uses its server-side
 ## Chatbot operations
 
 The top-level **Chatbot** page manages the shared chatbot FAQs, categories, daytime conversation
-inbox, CMS Agent roster, business hours, and holiday overrides. It uses the chatbot schema in the
-existing `urban_cruise` database. Apply chatbot database changes from the chatbot repository with
+inbox, CMS Agent roster, business hours, holiday overrides, automated FAQ transcripts, and live
+video-call requests/transcripts. It uses the chatbot schema in the existing `urban_cruise` database.
+Apply chatbot database changes from the chatbot repository with
 `npm run db:migrate`; migration `006_cms_chatbot_operations.sql` links conversations to CMS users
 and grants `chatbot.manage` to the existing `Agent` role. Create, activate, and deactivate agent
 accounts through CMS Users; only users with the `Agent` role are listed in the roster. Daytime agent
 replies are available according to the chatbot schedule in Asia/Kolkata, and conversations are
-retained for 90 days.
+retained for 90 days. Automated FAQ conversations can be reviewed read-only; active video calls can
+be accepted from the CMS inbox and their in-call chat transcripts are retained with the conversation.
+Agents can create a one-time participant invite from an active call; invite links expire after 30
+minutes and use `WEBSITE_ORIGIN` to open on the public website. Opt-in call recordings are kept on
+the requesting browser; after recording stops, a download link remains available in the call.
 
 Live inbox updates and agent replies use the separate Socket.IO process in the chatbot repository.
 Set the same server-only `CHATBOT_REALTIME_SECRET` in the CMS and chatbot environments, and set

@@ -6,12 +6,12 @@ import { respondError } from "@/lib/api-error";
 import { rateLimit } from "@/lib/rate-limit";
 
 const locationFilter = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const allowedStatuses = ["all", "waiting", "active", "closed"] as const;
+const allowedStatuses = ["all", "automated", "waiting", "active", "closed"] as const;
 
 interface ConversationRow extends RowDataPacket {
   id: number;
   location_slug: string;
-  agent_chat_status: "waiting" | "active" | "closed";
+  agent_chat_status: "none" | "waiting" | "active" | "closed";
   assigned_agent_name: string | null;
   last_message: string | null;
   last_message_type: "user" | "assistant" | "agent" | null;
@@ -41,10 +41,16 @@ export async function GET(request: NextRequest) {
 
     const conditions = [
       "s.status = 'active'",
-      "s.agent_chat_status IN ('waiting', 'active', 'closed')",
+      "s.agent_chat_status IN ('none', 'waiting', 'active', 'closed')",
       "s.last_activity_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 90 DAY)",
       "s.assigned_agent_id IS NULL",
       "(s.assigned_cms_user_id IS NULL OR s.assigned_cms_user_id = ?)",
+      `EXISTS (
+        SELECT 1 FROM chatbot_messages recent
+        WHERE recent.session_id = s.id
+          AND recent.message_type IN ('user', 'assistant', 'agent')
+          AND recent.created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 90 DAY)
+      )`,
     ];
     const params: Array<string | number> = [actor.userId];
     if (location !== "all") {
@@ -53,7 +59,7 @@ export async function GET(request: NextRequest) {
     }
     if (status !== "all") {
       conditions.push("s.agent_chat_status = ?");
-      params.push(status);
+      params.push(status === "automated" ? "none" : status);
     }
     const where = conditions.join(" AND ");
     const [conversations] = await pool.query<ConversationRow[]>(
@@ -66,21 +72,27 @@ export async function GET(request: NextRequest) {
        LEFT JOIN users cms_user ON cms_user.id = s.assigned_cms_user_id
        LEFT JOIN chatbot_agents legacy_agent ON legacy_agent.id = s.assigned_agent_id
        WHERE ${where}
-       ORDER BY FIELD(s.agent_chat_status, 'waiting', 'active', 'closed'), s.last_activity_at ASC
+       ORDER BY FIELD(s.agent_chat_status, 'waiting', 'active', 'closed', 'none'), s.last_activity_at ASC
        LIMIT 500`,
       params,
     );
     const countConditions = [
       "s.status = 'active'",
-      "s.agent_chat_status IN ('waiting', 'active', 'closed')",
+      "s.agent_chat_status IN ('none', 'waiting', 'active', 'closed')",
       "s.last_activity_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 90 DAY)",
       "s.assigned_agent_id IS NULL",
       "(s.assigned_cms_user_id IS NULL OR s.assigned_cms_user_id = ?)",
+      `EXISTS (
+        SELECT 1 FROM chatbot_messages recent
+        WHERE recent.session_id = s.id
+          AND recent.message_type IN ('user', 'assistant', 'agent')
+          AND recent.created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 90 DAY)
+      )`,
     ];
     const countParams: Array<string | number> = [actor.userId];
     if (status !== "all") {
       countConditions.push("s.agent_chat_status = ?");
-      countParams.push(status);
+      countParams.push(status === "automated" ? "none" : status);
     }
     const [counts] = await pool.query<CountRow[]>(
       `SELECT s.location_slug, s.agent_chat_status, COUNT(*) AS conversation_count
@@ -90,11 +102,12 @@ export async function GET(request: NextRequest) {
       countParams,
     );
     const locationCounts = new Map<string, number>();
-    const statusCounts: Record<string, number> = { waiting: 0, active: 0, closed: 0 };
+    const statusCounts: Record<string, number> = { automated: 0, waiting: 0, active: 0, closed: 0 };
     counts.forEach((row) => {
       const count = Number(row.conversation_count);
       locationCounts.set(row.location_slug, (locationCounts.get(row.location_slug) ?? 0) + count);
-      statusCounts[row.agent_chat_status] = (statusCounts[row.agent_chat_status] ?? 0) + count;
+      const countStatus = row.agent_chat_status === "none" ? "automated" : row.agent_chat_status;
+      statusCounts[countStatus] = (statusCounts[countStatus] ?? 0) + count;
     });
 
     return NextResponse.json(
@@ -102,7 +115,7 @@ export async function GET(request: NextRequest) {
         conversations: conversations.map((row) => ({
           id: row.id,
           locationSlug: row.location_slug,
-          status: row.agent_chat_status,
+          status: row.agent_chat_status === "none" ? "automated" : row.agent_chat_status,
           assignedAgentName: row.assigned_agent_name,
           lastMessage: row.last_message,
           lastMessageType: row.last_message_type,

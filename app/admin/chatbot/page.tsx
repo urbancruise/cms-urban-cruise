@@ -6,6 +6,7 @@ import Link from "next/link";
 import { io } from "socket.io-client";
 import { api } from "@/lib/api";
 import { fetcher } from "@/lib/swr-config";
+import VideoCallStage from "@/app/components/chatbot/VideoCallStage";
 import {
   MdOutlineAdd,
   MdOutlineChat,
@@ -61,11 +62,35 @@ interface Faq {
 interface Conversation {
   id: number;
   locationSlug: string;
-  status: "waiting" | "active" | "closed";
+  status: "automated" | "waiting" | "active" | "closed";
   assignedAgentName: string | null;
   lastMessage: string | null;
   lastMessageType: "user" | "assistant" | "agent" | null;
   lastActivityAt: string;
+}
+
+interface VideoCall {
+  roomId: string;
+  sessionId: number;
+  locationSlug: string;
+  status: "waiting" | "active" | "ended";
+  createdAt: string;
+  lastMessage: string | null;
+}
+
+interface ScheduledVideoCall {
+  sessionId: number;
+  locationSlug: string;
+  name: string;
+  email: string;
+  phone: string;
+  scheduledAt: string;
+  timeZone: string;
+}
+
+interface ActiveVideoCall extends VideoCall {
+  ticket: string;
+  participantId: string;
 }
 
 interface ChatMessage {
@@ -121,6 +146,8 @@ export default function ChatbotAdminPage() {
   const [reply, setReply] = useState("");
   const [savingReply, setSavingReply] = useState(false);
   const [realtimeConnected, setRealtimeConnected] = useState(false);
+  const [activeVideoCall, setActiveVideoCall] = useState<ActiveVideoCall | null>(null);
+  const [videoTranscriptRoomId, setVideoTranscriptRoomId] = useState<string | null>(null);
   const socketRef = useRef<ReturnType<typeof io> | null>(null);
   const typingTimerRef = useRef<number | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
@@ -166,6 +193,21 @@ export default function ChatbotAdminPage() {
     "/api/admin/chatbot/holidays",
     fetcher,
   );
+  const {
+    data: videoCallData,
+    error: videoCallsError,
+    mutate: refreshVideoCalls,
+  } = useSWR<{ calls: VideoCall[]; scheduledCalls: ScheduledVideoCall[] }>("/api/admin/chatbot/video-calls", fetcher, {
+    refreshInterval: 5000,
+  });
+  const { data: videoTranscriptData, error: videoTranscriptError } = useSWR<{
+    messages: ChatMessage[];
+  }>(
+    videoTranscriptRoomId
+      ? `/api/admin/chatbot/video-calls/${encodeURIComponent(videoTranscriptRoomId)}/messages`
+      : null,
+    fetcher,
+  );
 
   const categories = categoryData?.categories ?? [];
   const faqs = faqData?.faqs ?? [];
@@ -175,6 +217,8 @@ export default function ChatbotAdminPage() {
     ["FAQ categories", categoriesError],
     ["FAQs", faqsError],
     ["Conversations", conversationsError],
+    ["Video calls", videoCallsError],
+    ["Video-call transcript", videoTranscriptError],
     ["Selected conversation", threadError],
     ["Agent roster", agentsError],
     ["Business hours", settingsError],
@@ -258,8 +302,23 @@ export default function ChatbotAdminPage() {
       refreshAgents(),
       refreshSettings(),
       refreshHolidays(),
+      refreshVideoCalls(),
       selectedConversation === null ? Promise.resolve() : refreshThread(),
     ]);
+  }
+
+  async function acceptVideoCall(call: VideoCall) {
+    try {
+      const { ticket, participantId } = await api<{ ticket: string; participantId: string }>(
+        `/api/admin/chatbot/video-calls/${encodeURIComponent(call.roomId)}/ticket`,
+        { method: "POST", body: {} },
+      );
+      setActiveVideoCall({ ...call, ticket, participantId });
+      await refreshVideoCalls();
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not join this video call.");
+      await refreshVideoCalls();
+    }
   }
 
   async function sendReply(event: React.FormEvent) {
@@ -370,6 +429,77 @@ export default function ChatbotAdminPage() {
       </nav>
 
       {tab === "inbox" && (
+        <>
+        <section className="mb-5 rounded-xl border border-slate-200 bg-white p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-semibold text-slate-900">Video-call requests</h2>
+              <p className="mt-1 text-sm text-slate-500">Accept a live call or review a saved video-call transcript.</p>
+            </div>
+            <button type="button" className={secondaryButtonClass} onClick={() => void refreshVideoCalls()}>
+              <MdOutlineRefresh className="h-4 w-4" /> Refresh calls
+            </button>
+          </div>
+          {!videoCallData ? (
+            <p className="mt-4 text-sm text-slate-500">Loading video-call requests...</p>
+          ) : videoCallData.calls.length === 0 && videoCallData.scheduledCalls.length === 0 ? (
+            <EmptyState text="No video-call requests or saved calls." />
+          ) : (
+            <div className="mt-4 grid gap-3 md:grid-cols-2">
+              {videoCallData.calls.map((call) => (
+                <article key={call.roomId} className="rounded-xl border border-slate-200 p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h3 className="font-semibold text-slate-800">Video call · {formatLocation(call.locationSlug)}</h3>
+                      <p className="mt-1 text-xs text-slate-500">
+                        Chat #{call.sessionId} · {formatDate(call.createdAt)}
+                      </p>
+                    </div>
+                    <StatusBadge status={call.status} />
+                  </div>
+                  {call.lastMessage && <p className="mt-3 line-clamp-2 text-sm text-slate-600">{call.lastMessage}</p>}
+                  <div className="mt-4">
+                    {call.status === "ended" ? (
+                      <button
+                        type="button"
+                        className={secondaryButtonClass}
+                        onClick={() => setVideoTranscriptRoomId(call.roomId)}
+                      >
+                        View transcript
+                      </button>
+                    ) : (
+                      <button type="button" className={buttonClass} onClick={() => void acceptVideoCall(call)}>
+                        {call.status === "waiting" ? "Accept call" : "Join call"}
+                      </button>
+                    )}
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+          {videoCallData?.scheduledCalls.length ? (
+            <div className="mt-6">
+              <h3 className="text-sm font-semibold text-slate-800">Scheduled video calls</h3>
+              <div className="mt-3 grid gap-3 md:grid-cols-2">
+                {videoCallData.scheduledCalls.map((call) => (
+                  <article key={call.sessionId} className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <h4 className="font-semibold text-slate-800">{call.name}</h4>
+                        <p className="mt-1 text-xs text-slate-500">
+                          {formatLocation(call.locationSlug)} · {new Date(call.scheduledAt).toLocaleString(undefined, { timeZone: call.timeZone })}
+                        </p>
+                      </div>
+                      <span className="rounded-full bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700">Scheduled</span>
+                    </div>
+                    <p className="mt-3 text-xs text-slate-600">{call.email} · {call.phone}</p>
+                  </article>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </section>
+
         <section className="grid min-h-[620px] gap-4 xl:grid-cols-[minmax(300px,0.8fr)_minmax(0,1.5fr)]">
           <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
             <div className="flex flex-wrap gap-2 border-b border-slate-100 p-4">
@@ -379,6 +509,7 @@ export default function ChatbotAdminPage() {
               }}>
                 <option value="waiting">Waiting ({conversationsData?.statusCounts.waiting ?? 0})</option>
                 <option value="active">Active ({conversationsData?.statusCounts.active ?? 0})</option>
+                <option value="automated">Automated FAQ ({conversationsData?.statusCounts.automated ?? 0})</option>
                 <option value="closed">Closed ({conversationsData?.statusCounts.closed ?? 0})</option>
                 <option value="all">All recent chats</option>
               </select>
@@ -435,7 +566,7 @@ export default function ChatbotAdminPage() {
                     <h2 className="font-semibold text-slate-900">Conversation #{selectedConversation}</h2>
                     <p className="text-xs text-slate-500">Messages are retained for 90 days.</p>
                   </div>
-                  {threadData?.status !== "closed" && (
+                  {threadData?.status !== "closed" && threadData?.status !== "automated" && (
                     <button className={secondaryButtonClass} onClick={() => void closeConversation()}>
                       <MdOutlineClose className="h-4 w-4" /> Close chat
                     </button>
@@ -458,7 +589,7 @@ export default function ChatbotAdminPage() {
                   ))}
                   {threadData?.messages.length === 0 && <p className="text-center text-sm text-slate-400">No messages found.</p>}
                 </div>
-                {threadData?.status !== "closed" ? (
+                {threadData?.status !== "closed" && threadData?.status !== "automated" ? (
                   <form onSubmit={sendReply} className="flex gap-2 border-t border-slate-100 p-4">
                     <textarea
                       className={`${inputClass} min-h-11 resize-y`}
@@ -473,12 +604,17 @@ export default function ChatbotAdminPage() {
                     </button>
                   </form>
                 ) : (
-                  <p className="border-t border-slate-100 p-4 text-center text-sm text-slate-500">This conversation is closed.</p>
+                  <p className="border-t border-slate-100 p-4 text-center text-sm text-slate-500">
+                    {threadData?.status === "automated"
+                      ? "This is an automated FAQ conversation and is read-only."
+                      : "This conversation is closed."}
+                  </p>
                 )}
               </>
             )}
           </div>
         </section>
+        </>
       )}
 
       {tab === "faqs" && (
@@ -536,6 +672,54 @@ export default function ChatbotAdminPage() {
           }}
           onError={setNotice}
         />
+      )}
+
+      {videoTranscriptRoomId && (
+        <div role="dialog" aria-modal="true" aria-labelledby="video-transcript-title" className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/60 p-4">
+          <section className="flex max-h-[80vh] w-full max-w-xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl">
+            <header className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+              <div>
+                <h2 id="video-transcript-title" className="font-semibold text-slate-900">Video-call transcript</h2>
+                <p className="mt-1 text-xs text-slate-500">Saved for up to 90 days.</p>
+              </div>
+              <button type="button" aria-label="Close transcript" className={secondaryButtonClass} onClick={() => setVideoTranscriptRoomId(null)}>
+                <MdOutlineClose />
+              </button>
+            </header>
+            <div className="space-y-3 overflow-y-auto p-5">
+              {videoTranscriptError && <p role="alert" className="text-sm text-red-700">{videoTranscriptError.message}</p>}
+              {!videoTranscriptError && !videoTranscriptData && <p className="text-sm text-slate-500">Loading transcript...</p>}
+              {videoTranscriptData?.messages.map((message) => (
+                <article key={message.id} className="rounded-lg bg-slate-50 p-3">
+                  <div className="flex items-center justify-between gap-3 text-xs">
+                    <span className="font-semibold text-teal-800">{message.author === "agent" ? "Agent" : "Customer / guest"}</span>
+                    <time className="text-slate-400">{formatDate(message.createdAt)}</time>
+                  </div>
+                  <p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-700">{message.text}</p>
+                </article>
+              ))}
+              {videoTranscriptData?.messages.length === 0 && <p className="text-sm text-slate-500">No chat messages were sent during this call.</p>}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {activeVideoCall && (
+        <div className="fixed inset-0 z-[100] bg-slate-950 p-2 sm:p-5">
+          <VideoCallStage
+            ticket={activeVideoCall.ticket}
+            participantId={activeVideoCall.participantId}
+            roomId={activeVideoCall.roomId}
+            role="agent"
+            apiBase="/api/admin/chatbot/video-calls"
+            allowInvites
+            onEnd={() => {
+              setActiveVideoCall(null);
+              void refreshVideoCalls();
+              void refreshConversations();
+            }}
+          />
+        </div>
       )}
     </div>
   );

@@ -52,7 +52,7 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
           text: message.body,
           createdAt: message.created_at,
         })),
-        status: session.agent_chat_status,
+        status: session.agent_chat_status === "none" ? "automated" : session.agent_chat_status,
       },
       { headers: { "Cache-Control": "no-store" } },
     );
@@ -185,7 +185,7 @@ async function findAccessibleSession(sessionId: number, userId: number) {
     `SELECT id, agent_chat_status, assigned_agent_id, assigned_cms_user_id
      FROM chatbot_sessions
      WHERE id = ? AND status = 'active'
-       AND agent_chat_status IN ('waiting', 'active', 'closed')
+       AND agent_chat_status IN ('none', 'waiting', 'active', 'closed')
        AND (assigned_cms_user_id IS NULL OR assigned_cms_user_id = ?)
        AND assigned_agent_id IS NULL
      LIMIT 1`,
