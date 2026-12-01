@@ -12,6 +12,7 @@ const allowedStatuses = ["all", "automated", "waiting", "active", "closed"] as c
 interface ConversationRow extends RowDataPacket {
   id: number;
   location_slug: string;
+  conversation_type: "faq" | "agent_chat";
   agent_chat_status: "none" | "waiting" | "active" | "closed";
   assigned_agent_name: string | null;
   last_message: string | null;
@@ -72,7 +73,7 @@ export async function GET(request: NextRequest) {
     }
     const where = conditions.join(" AND ");
     const [conversations] = await pool.query<ConversationRow[]>(
-      `SELECT s.id, s.location_slug, s.agent_chat_status,
+      `SELECT s.id, s.location_slug, s.conversation_type, s.agent_chat_status,
          COALESCE(cms_user.full_name, cms_user.username, legacy_agent.display_name) AS assigned_agent_name,
          (SELECT m.body FROM chatbot_messages m WHERE m.session_id = s.id ORDER BY m.id DESC LIMIT 1) AS last_message,
          (SELECT m.message_type FROM chatbot_messages m WHERE m.session_id = s.id ORDER BY m.id DESC LIMIT 1) AS last_message_type,
@@ -128,6 +129,7 @@ export async function GET(request: NextRequest) {
         conversations: conversations.map((row) => ({
           id: row.id,
           locationSlug: row.location_slug,
+          type: row.conversation_type,
           status: row.agent_chat_status === "none" ? "automated" : row.agent_chat_status,
           assignedAgentName: row.assigned_agent_name,
           lastMessage: row.last_message,

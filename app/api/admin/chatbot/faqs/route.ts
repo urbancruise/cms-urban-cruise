@@ -7,10 +7,10 @@ import { rateLimit } from "@/lib/rate-limit";
 import { logActivity } from "@/lib/activity";
 import {
   chatbotFaqInputSchema,
+  areActiveChatbotLocations,
   canAccessChatbotLocation,
   getChatbotLocationScope,
   getChatbotActorName,
-  isActiveChatbotLocation,
   normalizeChatbotKeyword,
 } from "@/lib/chatbot-admin";
 
@@ -28,7 +28,7 @@ interface FaqRow extends RowDataPacket {
   needs_approval: number;
   published_at: string | null;
   updated_at: string;
-  location_slug: string;
+  location_slugs: string | null;
 }
 
 interface KeywordRow extends RowDataPacket {
@@ -56,7 +56,10 @@ export async function GET(request: NextRequest) {
     const filters: string[] = [];
     const values: unknown[] = [];
     if (locationScope !== null) {
-      filters.push("f.location_slug IN (?)");
+      filters.push(`EXISTS (
+        SELECT 1 FROM chatbot_faq_locations fl
+        WHERE fl.faq_id = f.id AND fl.location_slug IN (?)
+      )`);
       values.push(["global", ...locationScope]);
     }
     if (search) {
@@ -72,7 +75,9 @@ export async function GET(request: NextRequest) {
       `SELECT f.id, f.category_id, c.slug AS category_slug,
          c.display_name_en AS category_name_en, c.display_name_hi AS category_name_hi,
          c.status AS category_status, f.language_code, f.question, f.answer,
-         f.status, f.needs_approval, f.published_at, f.updated_at, f.location_slug
+         f.status, f.needs_approval, f.published_at, f.updated_at,
+         (SELECT GROUP_CONCAT(fl.location_slug ORDER BY FIELD(fl.location_slug, 'global') DESC, fl.location_slug SEPARATOR ',')
+          FROM chatbot_faq_locations fl WHERE fl.faq_id = f.id) AS location_slugs
        FROM chatbot_faqs f
        JOIN faq_categories c ON c.id = f.category_id
        ${where}
@@ -96,23 +101,29 @@ export async function GET(request: NextRequest) {
     }
 
     return NextResponse.json({
-      faqs: rows.map((row) => ({
-        id: row.id,
-        categoryId: row.category_id,
-        locationSlug: row.location_slug,
-        categorySlug: row.category_slug,
-        categoryNameEn: row.category_name_en,
-        categoryNameHi: row.category_name_hi,
-        categoryStatus: row.category_status,
-        languageCode: row.language_code,
-        question: row.question,
-        answer: row.answer || "",
-        status: row.status,
-        needsApproval: Boolean(row.needs_approval),
-        publishedAt: row.published_at,
-        updatedAt: row.updated_at,
-        keywords: keywordMap.get(row.id) ?? [],
-      })),
+      faqs: rows.map((row) => {
+        const locationSlugs = row.location_slugs?.split(",").filter(Boolean) ?? [];
+        return {
+          id: row.id,
+          categoryId: row.category_id,
+          locationSlugs,
+          canEdit: locationSlugs.length > 0 && (
+            locationScope === null || locationSlugs.every((slug) => locationScope.includes(slug))
+          ),
+          categorySlug: row.category_slug,
+          categoryNameEn: row.category_name_en,
+          categoryNameHi: row.category_name_hi,
+          categoryStatus: row.category_status,
+          languageCode: row.language_code,
+          question: row.question,
+          answer: row.answer || "",
+          status: row.status,
+          needsApproval: Boolean(row.needs_approval),
+          publishedAt: row.published_at,
+          updatedAt: row.updated_at,
+          keywords: keywordMap.get(row.id) ?? [],
+        };
+      }),
     });
   } catch (error) {
     return respondError(error, "admin/chatbot/faqs list");
@@ -137,7 +148,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: parsed.error.issues[0]?.message || "Invalid FAQ." }, { status: 400 });
     }
     const locationScope = await getChatbotLocationScope(actor);
-    if (!canAccessChatbotLocation(locationScope, parsed.data.locationSlug)) {
+    if (!parsed.data.locationSlugs.every((slug) => canAccessChatbotLocation(locationScope, slug))) {
       return NextResponse.json({ error: "You can only manage FAQs for your assigned city." }, { status: 403 });
     }
 
@@ -151,7 +162,7 @@ export async function POST(request: NextRequest) {
     if (parsed.data.status === "published" && categories[0].status !== "published") {
       return NextResponse.json({ error: "Publish the category before publishing its FAQs." }, { status: 400 });
     }
-    if (!await isActiveChatbotLocation(parsed.data.locationSlug)) {
+    if (!await areActiveChatbotLocations(parsed.data.locationSlugs)) {
       return NextResponse.json({ error: "Select an active city for this FAQ." }, { status: 400 });
     }
 
@@ -163,7 +174,7 @@ export async function POST(request: NextRequest) {
          VALUES (?, ?, ?, ?, ?, ?, ?, IF(? = 'published', UTC_TIMESTAMP(), NULL))`,
         [
           parsed.data.categoryId,
-          parsed.data.locationSlug,
+          parsed.data.locationSlugs[0],
           parsed.data.languageCode,
           parsed.data.question,
           parsed.data.answer || null,
@@ -172,6 +183,7 @@ export async function POST(request: NextRequest) {
           parsed.data.status,
         ],
       );
+      await replaceLocations(connection, result.insertId, parsed.data.locationSlugs);
       await replaceKeywords(connection, result.insertId, parsed.data.keywords);
       await connection.commit();
       await logActivity({
@@ -183,7 +195,7 @@ export async function POST(request: NextRequest) {
         changes: {
           status: parsed.data.status,
           languageCode: parsed.data.languageCode,
-          locationSlug: parsed.data.locationSlug,
+          locationSlugs: parsed.data.locationSlugs,
         },
         request,
       });
@@ -197,6 +209,18 @@ export async function POST(request: NextRequest) {
   } finally {
     connection.release();
   }
+}
+
+async function replaceLocations(
+  connection: import("mysql2/promise").PoolConnection,
+  faqId: number,
+  locationSlugs: string[],
+) {
+  await connection.query("DELETE FROM chatbot_faq_locations WHERE faq_id = ?", [faqId]);
+  await connection.query(
+    "INSERT INTO chatbot_faq_locations (faq_id, location_slug) VALUES ?",
+    [locationSlugs.map((locationSlug) => [faqId, locationSlug])],
+  );
 }
 
 async function replaceKeywords(

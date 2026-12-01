@@ -23,7 +23,10 @@ export async function GET(request: NextRequest) {
            SUM(status = 'published' AND answer IS NOT NULL AND answer <> '') AS published,
            SUM(status = 'draft') AS drafts
          FROM chatbot_faqs
-         WHERE location_slug IN (?)`,
+           WHERE EXISTS (
+             SELECT 1 FROM chatbot_faq_locations fl
+             WHERE fl.faq_id = chatbot_faqs.id AND fl.location_slug IN (?)
+           )`,
         [faqLocationSlugs],
       )
       : pool.query<RowDataPacket[]>(

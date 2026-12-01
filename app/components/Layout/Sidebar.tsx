@@ -35,6 +35,7 @@ interface MenuItem {
   href: string;
   icon?: IconComponent;
   perm?: string;
+  exact?: boolean;
   children?: MenuItem[];
 }
 
@@ -84,6 +85,19 @@ const menuItems: MenuItem[] = [
     label: "Chatbot",
     href: "/admin/chatbot",
     perm: "chatbot.manage",
+    children: [
+      {
+        label: "24×7 Chat",
+        href: "/admin/chatbot",
+        perm: "chatbot.manage",
+        exact: true,
+      },
+      {
+        label: "Video Chat",
+        href: "/admin/chatbot/video-chat",
+        perm: "chatbot.manage",
+      },
+    ],
   },
 
   // ============================================================
@@ -204,16 +218,17 @@ const menuItems: MenuItem[] = [
   },
 ];
 
-const isPathActive = (pathname: string | null, href: string): boolean => {
+const isPathActive = (pathname: string | null, href: string, exact = false): boolean => {
   if (!pathname) return false;
   if (href === "/admin") return pathname === "/admin";
+  if (exact) return pathname === href;
   return pathname === href || pathname.startsWith(`${href}/`);
 };
 
 const hasActiveDescendant = (item: MenuItem, pathname: string | null): boolean => {
   if (!item.children?.length) return false;
   return item.children.some(
-    (child) => isPathActive(pathname, child.href) || hasActiveDescendant(child, pathname)
+    (child) => isPathActive(pathname, child.href, child.exact) || hasActiveDescendant(child, pathname)
   );
 };
 
@@ -240,12 +255,17 @@ export default function Sidebar({ onClose }: SidebarProps) {
   const router = useRouter();
   const { user, logout, hasPermission } = useAuth();
 
-  const [openDropdowns, setOpenDropdowns] = useState<string[]>([]);
+  const [dropdownOverrides, setDropdownOverrides] = useState<Record<string, boolean>>({});
+
+  const isDropdownOpenByDefault = (href: string) =>
+    href === "/admin/chatbot" &&
+    (pathname === "/admin/chatbot" || Boolean(pathname?.startsWith("/admin/chatbot/")));
 
   const toggleDropdown = (href: string) => {
-    setOpenDropdowns((prev) =>
-      prev.includes(href) ? prev.filter((item) => item !== href) : [...prev, href]
-    );
+    setDropdownOverrides((current) => ({
+      ...current,
+      [href]: !(current[href] ?? isDropdownOpenByDefault(href)),
+    }));
   };
 
   const visibleItems = useMemo(
@@ -290,9 +310,9 @@ export default function Sidebar({ onClose }: SidebarProps) {
 
   const renderNode = (node: MenuItem, depth = 0): ReactNode => {
     const hasChildren = Boolean(node.children?.length);
-    const isActive = isPathActive(pathname, node.href);
+    const isActive = isPathActive(pathname, node.href, node.exact);
     const isDescendantActive = hasActiveDescendant(node, pathname);
-    const isOpen = openDropdowns.includes(node.href);
+    const isOpen = dropdownOverrides[node.href] ?? isDropdownOpenByDefault(node.href);
 
     const activeStyle = "bg-teal-50 text-teal-700";
     const inactiveStyle = "text-slate-600 hover:bg-slate-50 hover:text-slate-900";

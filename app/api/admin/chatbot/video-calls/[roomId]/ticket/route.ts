@@ -54,7 +54,8 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
 
     const [updated] = await connection.query<ResultSetHeader>(
       `UPDATE chatbot_sessions
-       SET assigned_cms_user_id = ?, agent_chat_status = 'active', last_activity_at = UTC_TIMESTAMP()
+       SET assigned_cms_user_id = ?, agent_chat_status = 'active',
+           conversation_type = 'agent_chat', last_activity_at = UTC_TIMESTAMP()
        WHERE id = ? AND assigned_agent_id IS NULL
          AND (assigned_cms_user_id IS NULL OR assigned_cms_user_id = ?)`,
       [actor.userId, call.session_id, actor.userId],

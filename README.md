@@ -82,24 +82,32 @@ all published posts. The Urban Cruise website uses its server-side
 
 ## Chatbot operations
 
-The top-level **Chatbot** page manages the shared chatbot FAQs, categories, daytime conversation
-inbox, CMS Agent roster, business hours, holiday overrides, automated FAQ transcripts, and live
-video-call requests/transcripts. It uses the chatbot schema in the existing `urban_cruise` database.
+The **Chatbot** sidebar has separate **24×7 Chat** (`/admin/chatbot`) and **Video Chat**
+(`/admin/chatbot/video-chat`) pages. 24×7 Chat manages shared FAQs, categories, the daytime
+conversation inbox, CMS Agent roster, business hours, holiday overrides, and automated FAQ
+transcripts. Video Chat manages live and scheduled video calls and their transcripts. Both pages use
+the chatbot schema in the existing `urban_cruise` database.
 Apply chatbot database changes from the chatbot repository with
 `npm run db:migrate`; migration `006_cms_chatbot_operations.sql` links conversations to CMS users
 and grants `chatbot.manage` to the existing `Agent` role. Create, activate, and deactivate agent
 accounts through CMS Users; only users with the `Agent` role are listed in the roster. Daytime agent
 replies are available according to the chatbot schedule in Asia/Kolkata, and conversations are
 retained for 90 days. Automated FAQ conversations can be reviewed read-only; active video calls can
-be accepted from the CMS inbox and their in-call chat transcripts are retained with the conversation.
+be accepted from Video Chat and their in-call chat transcripts are retained with the conversation.
+The 24×7 inbox opens to all recent conversations by default; use the status and location filters to
+narrow the list.
+Sessions are labeled `FAQ` or `Agent Chat` in the inbox; escalation changes an FAQ session to
+`Agent Chat`, and the label remains saved after closure. Run `npm run db:migrate` in the chatbot
+repository to apply migration `011_session_conversation_type.sql`.
 Agents can create a one-time participant invite from an active call; invite links expire after 24
 hours and use `WEBSITE_ORIGIN` to open on the public website. Opt-in call recordings are kept on
 the requesting browser; after recording stops, a download link remains available in the call.
 Standalone chatbot-agent accounts are assigned one active city in the Chatbot **Agents** panel and
-can access only that city's 24×7 chats and video calls. FAQ entries can be assigned to a city; a
-matching city FAQ takes precedence over a global FAQ, with the global answer used as fallback.
-Apply the chatbot repository's migration `010_city_scoped_agents_and_faqs.sql` before using these
-city assignment and FAQ controls.
+can access only that city's 24×7 chats and video calls. FAQ entries can be assigned to one or more
+cities and **Global**; a FAQ can be available globally and in selected cities at the same time. A
+matching city FAQ takes precedence over a global FAQ, with the global answer used as fallback. Apply the chatbot
+repository's migrations `010_city_scoped_agents_and_faqs.sql` and `012_faq_multiple_locations.sql`
+before using these city assignment and FAQ controls.
 
 Live inbox updates and agent replies use the separate Socket.IO process in the chatbot repository.
 Set the same server-only `CHATBOT_REALTIME_SECRET` in the CMS and chatbot environments, and set

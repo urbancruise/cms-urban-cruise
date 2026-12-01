@@ -60,6 +60,8 @@ export default function Header({ toggleSidebar, isSidebarOpen }: HeaderProps) {
   const isLoading = !data && !error;
 
   const getPageTitle = () => {
+    if (pathname === "/admin/chatbot") return "24×7 Chat";
+    if (pathname === "/admin/chatbot/video-chat") return "Video Chat";
     const path = pathname?.split("/").pop() || "dashboard";
     if (path === "admin") return "Dashboard";
     return path.charAt(0).toUpperCase() + path.slice(1);

@@ -7,11 +7,11 @@ import { rateLimit } from "@/lib/rate-limit";
 import { logActivity } from "@/lib/activity";
 import {
   chatbotFaqInputSchema,
+  areActiveChatbotLocations,
   canAccessChatbotLocation,
   getChatbotLocationScope,
   getChatbotActorName,
   getChatbotId,
-  isActiveChatbotLocation,
   normalizeChatbotKeyword,
 } from "@/lib/chatbot-admin";
 
@@ -38,7 +38,7 @@ export async function PUT(
       return NextResponse.json({ error: parsed.error.issues[0]?.message || "Invalid FAQ." }, { status: 400 });
     }
     const locationScope = await getChatbotLocationScope(actor);
-    if (!canAccessChatbotLocation(locationScope, parsed.data.locationSlug)) {
+    if (!parsed.data.locationSlugs.every((slug) => canAccessChatbotLocation(locationScope, slug))) {
       return NextResponse.json({ error: "You can only manage FAQs for your assigned city." }, { status: 403 });
     }
 
@@ -47,7 +47,14 @@ export async function PUT(
       [faqId],
     );
     if (!existingRows[0]) return NextResponse.json({ error: "FAQ not found." }, { status: 404 });
-    if (!canAccessChatbotLocation(locationScope, String(existingRows[0].location_slug))) {
+    const [existingLocationRows] = await connection.query<Array<RowDataPacket & { location_slug: string }>>(
+      "SELECT location_slug FROM chatbot_faq_locations WHERE faq_id = ?",
+      [faqId],
+    );
+    const existingLocationSlugs = existingLocationRows.length
+      ? existingLocationRows.map((row) => row.location_slug)
+      : [String(existingRows[0].location_slug)];
+    if (!existingLocationSlugs.every((slug) => canAccessChatbotLocation(locationScope, slug))) {
       return NextResponse.json({ error: "You can only manage FAQs for your assigned city." }, { status: 403 });
     }
 
@@ -59,7 +66,7 @@ export async function PUT(
     if (parsed.data.status === "published" && categories[0].status !== "published") {
       return NextResponse.json({ error: "Publish the category before publishing its FAQs." }, { status: 400 });
     }
-    if (!await isActiveChatbotLocation(parsed.data.locationSlug)) {
+    if (!await areActiveChatbotLocations(parsed.data.locationSlugs)) {
       return NextResponse.json({ error: "Select an active city for this FAQ." }, { status: 400 });
     }
 
@@ -72,7 +79,7 @@ export async function PUT(
          WHERE id = ?`,
         [
           parsed.data.categoryId,
-          parsed.data.locationSlug,
+          parsed.data.locationSlugs[0],
           parsed.data.languageCode,
           parsed.data.question,
           parsed.data.answer || null,
@@ -82,6 +89,7 @@ export async function PUT(
           faqId,
         ],
       );
+      await replaceLocations(connection, faqId, parsed.data.locationSlugs);
       await replaceKeywords(connection, faqId, parsed.data.keywords);
       await connection.commit();
       await logActivity({
@@ -93,7 +101,7 @@ export async function PUT(
         changes: {
           status: parsed.data.status,
           languageCode: parsed.data.languageCode,
-          locationSlug: parsed.data.locationSlug,
+          locationSlugs: parsed.data.locationSlugs,
         },
         request,
       });
@@ -107,6 +115,18 @@ export async function PUT(
   } finally {
     connection.release();
   }
+}
+
+async function replaceLocations(
+  connection: import("mysql2/promise").PoolConnection,
+  faqId: number,
+  locationSlugs: string[],
+) {
+  await connection.query("DELETE FROM chatbot_faq_locations WHERE faq_id = ?", [faqId]);
+  await connection.query(
+    "INSERT INTO chatbot_faq_locations (faq_id, location_slug) VALUES ?",
+    [locationSlugs.map((locationSlug) => [faqId, locationSlug])],
+  );
 }
 
 async function replaceKeywords(

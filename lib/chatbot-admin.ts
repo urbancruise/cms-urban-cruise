@@ -22,15 +22,26 @@ export function canAccessChatbotLocation(scope: string[] | null, locationSlug: s
   return scope === null || scope.includes(locationSlug);
 }
 
+const chatbotLocationSlugSchema = z.string().min(1).max(80).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+const chatbotLocationSlugsSchema = z.array(chatbotLocationSlugSchema).min(1).max(100).superRefine((slugs, context) => {
+  if (new Set(slugs).size !== slugs.length) {
+    context.addIssue({ code: "custom", message: "Select each location only once." });
+  }
+});
+
 export const chatbotFaqInputSchema = z.object({
   categoryId: z.number().int().positive(),
-  locationSlug: z.string().min(1).max(80).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).default("global"),
+  locationSlug: chatbotLocationSlugSchema.optional(),
+  locationSlugs: chatbotLocationSlugsSchema.optional(),
   languageCode: z.enum(["en", "hi"]),
   question: z.string().trim().min(1).max(500),
   answer: z.string().trim().max(8000),
   status: z.enum(["draft", "published", "archived"]),
   keywords: z.array(z.string().trim().min(1).max(160)).max(20),
-}).refine((faq) => faq.status !== "published" || faq.answer.length > 0, {
+}).transform(({ locationSlug, locationSlugs, ...faq }) => ({
+  ...faq,
+  locationSlugs: locationSlugs ?? [locationSlug ?? "global"],
+})).refine((faq) => faq.status !== "published" || faq.answer.length > 0, {
   path: ["answer"],
   message: "Add an answer before publishing an FAQ.",
 });
@@ -41,6 +52,16 @@ export async function isActiveChatbotLocation(locationSlug: string) {
     "SELECT name FROM cities WHERE is_active = 1 AND LOWER(TRIM(name)) <> 'global'",
   );
   return rows.some((row) => getWebsiteBlogCitySlug(row.name) === locationSlug);
+}
+
+export async function areActiveChatbotLocations(locationSlugs: string[]) {
+  const selectedCities = new Set(locationSlugs.filter((slug) => slug !== "global"));
+  if (selectedCities.size === 0) return true;
+  const [rows] = await pool.query<Array<RowDataPacket & { name: string }>>(
+    "SELECT name FROM cities WHERE is_active = 1 AND LOWER(TRIM(name)) <> 'global'",
+  );
+  const activeSlugs = new Set(rows.map((row) => getWebsiteBlogCitySlug(row.name)));
+  return Array.from(selectedCities).every((slug) => activeSlugs.has(slug));
 }
 
 export const chatbotCategoryInputSchema = z.object({

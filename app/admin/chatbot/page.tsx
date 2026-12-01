@@ -6,7 +6,6 @@ import Link from "next/link";
 import { io } from "socket.io-client";
 import { api } from "@/lib/api";
 import { fetcher } from "@/lib/swr-config";
-import VideoCallStage from "@/app/components/chatbot/VideoCallStage";
 import {
   MdOutlineAdd,
   MdOutlineChat,
@@ -46,7 +45,8 @@ interface Category {
 interface Faq {
   id: number;
   categoryId: number;
-  locationSlug: string;
+  locationSlugs: string[];
+  canEdit: boolean;
   categorySlug: string;
   categoryNameEn: string;
   categoryNameHi: string;
@@ -63,35 +63,12 @@ interface Faq {
 interface Conversation {
   id: number;
   locationSlug: string;
+  type: "faq" | "agent_chat";
   status: "automated" | "waiting" | "active" | "closed";
   assignedAgentName: string | null;
   lastMessage: string | null;
   lastMessageType: "user" | "assistant" | "agent" | null;
   lastActivityAt: string;
-}
-
-interface VideoCall {
-  roomId: string;
-  sessionId: number;
-  locationSlug: string;
-  status: "waiting" | "active" | "ended";
-  createdAt: string;
-  lastMessage: string | null;
-}
-
-interface ScheduledVideoCall {
-  sessionId: number;
-  locationSlug: string;
-  name: string;
-  email: string;
-  phone: string;
-  scheduledAt: string;
-  timeZone: string;
-}
-
-interface ActiveVideoCall extends VideoCall {
-  ticket: string;
-  participantId: string;
 }
 
 interface ChatMessage {
@@ -156,12 +133,10 @@ export default function ChatbotAdminPage() {
   const [notice, setNotice] = useState("");
   const [selectedConversation, setSelectedConversation] = useState<number | null>(null);
   const [location, setLocation] = useState("all");
-  const [conversationStatus, setConversationStatus] = useState("waiting");
+  const [conversationStatus, setConversationStatus] = useState("all");
   const [reply, setReply] = useState("");
   const [savingReply, setSavingReply] = useState(false);
   const [realtimeConnected, setRealtimeConnected] = useState(false);
-  const [activeVideoCall, setActiveVideoCall] = useState<ActiveVideoCall | null>(null);
-  const [videoTranscriptRoomId, setVideoTranscriptRoomId] = useState<string | null>(null);
   const socketRef = useRef<ReturnType<typeof io> | null>(null);
   const typingTimerRef = useRef<number | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
@@ -212,25 +187,10 @@ export default function ChatbotAdminPage() {
     "/api/admin/chatbot/holidays",
     fetcher,
   );
-  const {
-    data: videoCallData,
-    error: videoCallsError,
-    mutate: refreshVideoCalls,
-  } = useSWR<{ calls: VideoCall[]; scheduledCalls: ScheduledVideoCall[] }>("/api/admin/chatbot/video-calls", fetcher, {
-    refreshInterval: 5000,
-  });
-  const { data: videoTranscriptData, error: videoTranscriptError } = useSWR<{
-    messages: ChatMessage[];
-  }>(
-    videoTranscriptRoomId
-      ? `/api/admin/chatbot/video-calls/${encodeURIComponent(videoTranscriptRoomId)}/messages`
-      : null,
-    fetcher,
-  );
-
   const categories = categoryData?.categories ?? [];
   const faqs = faqData?.faqs ?? [];
   const conversations = conversationsData?.conversations ?? [];
+  const activeConversation = conversations.find((conversation) => conversation.id === selectedConversation);
   const visibleTabs = agentData?.canAssignAgentCities
     ? tabs
     : tabs.filter(({ id }) => id === "inbox" || id === "faqs");
@@ -239,8 +199,6 @@ export default function ChatbotAdminPage() {
     ["FAQ categories", categoriesError],
     ["FAQs", faqsError],
     ["Conversations", conversationsError],
-    ["Video calls", videoCallsError],
-    ["Video-call transcript", videoTranscriptError],
     ["Selected conversation", threadError],
     ["Agent roster", agentsError],
     ["Business hours", settingsError],
@@ -324,23 +282,8 @@ export default function ChatbotAdminPage() {
       refreshAgents(),
       refreshSettings(),
       refreshHolidays(),
-      refreshVideoCalls(),
       selectedConversation === null ? Promise.resolve() : refreshThread(),
     ]);
-  }
-
-  async function acceptVideoCall(call: VideoCall) {
-    try {
-      const { ticket, participantId } = await api<{ ticket: string; participantId: string }>(
-        `/api/admin/chatbot/video-calls/${encodeURIComponent(call.roomId)}/ticket`,
-        { method: "POST", body: {} },
-      );
-      setActiveVideoCall({ ...call, ticket, participantId });
-      await refreshVideoCalls();
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Could not join this video call.");
-      await refreshVideoCalls();
-    }
   }
 
   async function sendReply(event: React.FormEvent) {
@@ -371,9 +314,9 @@ export default function ChatbotAdminPage() {
     if (selectedConversation === null) return;
     try {
       await api(`/api/admin/chatbot/conversations/${selectedConversation}`, { method: "PATCH" });
-      setSelectedConversation(null);
-      await Promise.all([refreshConversations(), refreshOverview()]);
-      setNotice("Conversation closed.");
+      setConversationStatus("closed");
+      await Promise.all([refreshThread(), refreshOverview()]);
+      setNotice("Conversation closed and moved to Closed.");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Could not close conversation.");
     }
@@ -398,17 +341,25 @@ export default function ChatbotAdminPage() {
 
   return (
     <div className="min-h-full bg-slate-50 p-4 sm:p-8">
-      <header className="mb-7 flex flex-wrap items-start justify-between gap-4">
+      <header className="mb-6 flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
         <div>
-          <h1 className="text-3xl font-bold text-slate-900">Chatbot operations</h1>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-teal-700">Customer support</p>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">24×7 Chat</h1>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
             Manage live customer conversations, FAQ answers, agent access, and service hours.
           </p>
-          <p className="mt-1 text-xs text-slate-500" role="status" aria-live="polite">
+          <p
+            className={`mt-3 inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-medium ${
+              realtimeConnected ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"
+            }`}
+            role="status"
+            aria-live="polite"
+          >
+            <span className={`h-1.5 w-1.5 rounded-full ${realtimeConnected ? "bg-emerald-500" : "bg-amber-500"}`} />
             {realtimeConnected ? "Live updates connected." : "Live updates disconnected; automatic refresh is active."}
           </p>
         </div>
-        <button className={secondaryButtonClass} onClick={() => void refreshAll()}>
+        <button className={`${secondaryButtonClass} min-h-10`} onClick={() => void refreshAll()}>
           <MdOutlineRefresh className="h-4 w-4" /> Refresh
         </button>
       </header>
@@ -428,103 +379,42 @@ export default function ChatbotAdminPage() {
         </div>
       )}
 
-      <section className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <SummaryCard label="Waiting" value={overview?.waitingConversations ?? 0} emphasis="text-amber-700" />
-        <SummaryCard label="Active chats" value={overview?.activeConversations ?? 0} />
+      <section className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-5">
+        <SummaryCard label="Waiting" value={conversationsData?.statusCounts.waiting ?? overview?.waitingConversations ?? 0} emphasis="text-amber-700" />
+        <SummaryCard label="Active chats" value={conversationsData?.statusCounts.active ?? overview?.activeConversations ?? 0} />
         <SummaryCard label="Published FAQs" value={overview?.publishedFaqs ?? 0} />
         <SummaryCard label="Draft FAQs" value={overview?.draftFaqs ?? 0} />
-        <SummaryCard label="Active agents" value={overview?.activeAgents ?? 0} />
+        <SummaryCard label="Active agents" value={overview?.activeAgents ?? 0} className="col-span-2 md:col-span-1" />
       </section>
 
-      <nav className="mb-5 flex gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1" aria-label="Chatbot sections">
+      <nav className="mb-5 grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-white p-2 sm:flex sm:gap-1 sm:overflow-x-auto sm:p-1" aria-label="Chatbot sections">
         {visibleTabs.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
-            className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium ${
+            className={`inline-flex min-h-11 min-w-0 items-center justify-start gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-colors sm:shrink-0 sm:px-4 ${
               tab === id ? "bg-teal-50 text-teal-800" : "text-slate-600 hover:bg-slate-50"
             }`}
             onClick={() => setTab(id)}
           >
-            <Icon className="h-4 w-4" /> {label}
+            <Icon className="h-4 w-4 shrink-0" /> <span>{label}</span>
           </button>
         ))}
       </nav>
 
       {tab === "inbox" && (
         <>
-        <section className="mb-5 rounded-xl border border-slate-200 bg-white p-5">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-semibold text-slate-900">Video-call requests</h2>
-              <p className="mt-1 text-sm text-slate-500">Accept a live call or review a saved video-call transcript.</p>
-            </div>
-            <button type="button" className={secondaryButtonClass} onClick={() => void refreshVideoCalls()}>
-              <MdOutlineRefresh className="h-4 w-4" /> Refresh calls
-            </button>
+        <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-semibold text-slate-900">Conversation inbox</h2>
+            <p className="mt-1 text-sm text-slate-500">Recent chats are shown by default. Use filters to narrow the list.</p>
           </div>
-          {!videoCallData ? (
-            <p className="mt-4 text-sm text-slate-500">Loading video-call requests...</p>
-          ) : videoCallData.calls.length === 0 && videoCallData.scheduledCalls.length === 0 ? (
-            <EmptyState text="No video-call requests or saved calls." />
-          ) : (
-            <div className="mt-4 grid gap-3 md:grid-cols-2">
-              {videoCallData.calls.map((call) => (
-                <article key={call.roomId} className="rounded-xl border border-slate-200 p-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <h3 className="font-semibold text-slate-800">Video call · {formatLocation(call.locationSlug)}</h3>
-                      <p className="mt-1 text-xs text-slate-500">
-                        Chat #{call.sessionId} · {formatDate(call.createdAt)}
-                      </p>
-                    </div>
-                    <StatusBadge status={call.status} />
-                  </div>
-                  {call.lastMessage && <p className="mt-3 line-clamp-2 text-sm text-slate-600">{call.lastMessage}</p>}
-                  <div className="mt-4">
-                    {call.status === "ended" ? (
-                      <button
-                        type="button"
-                        className={secondaryButtonClass}
-                        onClick={() => setVideoTranscriptRoomId(call.roomId)}
-                      >
-                        View transcript
-                      </button>
-                    ) : (
-                      <button type="button" className={buttonClass} onClick={() => void acceptVideoCall(call)}>
-                        {call.status === "waiting" ? "Accept call" : "Join call"}
-                      </button>
-                    )}
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
-          {videoCallData?.scheduledCalls.length ? (
-            <div className="mt-6">
-              <h3 className="text-sm font-semibold text-slate-800">Scheduled video calls</h3>
-              <div className="mt-3 grid gap-3 md:grid-cols-2">
-                {videoCallData.scheduledCalls.map((call) => (
-                  <article key={call.sessionId} className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <h4 className="font-semibold text-slate-800">{call.name}</h4>
-                        <p className="mt-1 text-xs text-slate-500">
-                          {formatLocation(call.locationSlug)} · {new Date(call.scheduledAt).toLocaleString(undefined, { timeZone: call.timeZone })}
-                        </p>
-                      </div>
-                      <span className="rounded-full bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700">Scheduled</span>
-                    </div>
-                    <p className="mt-3 text-xs text-slate-600">{call.email} · {call.phone}</p>
-                  </article>
-                ))}
-              </div>
-            </div>
-          ) : null}
-        </section>
-
+          <span className="text-xs font-medium text-slate-500">
+            {conversations.length} {conversations.length === 1 ? "conversation" : "conversations"} shown
+          </span>
+        </div>
         <section className="grid min-h-[620px] gap-4 xl:grid-cols-[minmax(300px,0.8fr)_minmax(0,1.5fr)]">
           <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-            <div className="flex flex-wrap gap-2 border-b border-slate-100 p-4">
+            <div className="grid gap-2 border-b border-slate-100 bg-slate-50/70 p-3 sm:grid-cols-2 sm:p-4">
               <select className={inputClass} value={conversationStatus} onChange={(event) => {
                 setConversationStatus(event.target.value);
                 setSelectedConversation(null);
@@ -561,7 +451,16 @@ export default function ChatbotAdminPage() {
                   }`}
                 >
                   <div className="flex items-center justify-between gap-3">
-                    <span className="font-semibold text-slate-800">Chat #{conversation.id}</span>
+                    <span className="flex items-center gap-2">
+                      <span className="font-semibold text-slate-800">Chat #{conversation.id}</span>
+                      <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                        conversation.type === "agent_chat"
+                          ? "bg-teal-50 text-teal-700"
+                          : "bg-sky-50 text-sky-700"
+                      }`}>
+                        {conversation.type === "agent_chat" ? "Agent Chat" : "FAQ"}
+                      </span>
+                    </span>
                     <StatusBadge status={conversation.status} />
                   </div>
                   <p className="mt-1 text-xs text-slate-500">
@@ -586,7 +485,9 @@ export default function ChatbotAdminPage() {
                 <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
                   <div>
                     <h2 className="font-semibold text-slate-900">Conversation #{selectedConversation}</h2>
-                    <p className="text-xs text-slate-500">Messages are retained for 90 days.</p>
+                    <p className="text-xs text-slate-500">
+                      {activeConversation?.type === "agent_chat" ? "Agent Chat" : "FAQ"} · Messages are retained for 90 days.
+                    </p>
                   </div>
                   {threadData?.status !== "closed" && threadData?.status !== "automated" && (
                     <button className={secondaryButtonClass} onClick={() => void closeConversation()}>
@@ -618,6 +519,17 @@ export default function ChatbotAdminPage() {
                       value={reply}
                       maxLength={2000}
                       onChange={(event) => updateReply(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (
+                          event.key !== "Enter" ||
+                          event.shiftKey ||
+                          event.nativeEvent.isComposing
+                        ) {
+                          return;
+                        }
+                        event.preventDefault();
+                        if (!savingReply && reply.trim()) event.currentTarget.form?.requestSubmit();
+                      }}
                       placeholder="Write a reply..."
                       aria-label="Reply to customer"
                     />
@@ -708,62 +620,25 @@ export default function ChatbotAdminPage() {
         />
       )}
 
-      {videoTranscriptRoomId && (
-        <div role="dialog" aria-modal="true" aria-labelledby="video-transcript-title" className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/60 p-4">
-          <section className="flex max-h-[80vh] w-full max-w-xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl">
-            <header className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-              <div>
-                <h2 id="video-transcript-title" className="font-semibold text-slate-900">Video-call transcript</h2>
-                <p className="mt-1 text-xs text-slate-500">Saved for up to 90 days.</p>
-              </div>
-              <button type="button" aria-label="Close transcript" className={secondaryButtonClass} onClick={() => setVideoTranscriptRoomId(null)}>
-                <MdOutlineClose />
-              </button>
-            </header>
-            <div className="space-y-3 overflow-y-auto p-5">
-              {videoTranscriptError && <p role="alert" className="text-sm text-red-700">{videoTranscriptError.message}</p>}
-              {!videoTranscriptError && !videoTranscriptData && <p className="text-sm text-slate-500">Loading transcript...</p>}
-              {videoTranscriptData?.messages.map((message) => (
-                <article key={message.id} className="rounded-lg bg-slate-50 p-3">
-                  <div className="flex items-center justify-between gap-3 text-xs">
-                    <span className="font-semibold text-teal-800">{message.author === "agent" ? "Agent" : "Customer / guest"}</span>
-                    <time className="text-slate-400">{formatDate(message.createdAt)}</time>
-                  </div>
-                  <p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-700">{message.text}</p>
-                </article>
-              ))}
-              {videoTranscriptData?.messages.length === 0 && <p className="text-sm text-slate-500">No chat messages were sent during this call.</p>}
-            </div>
-          </section>
-        </div>
-      )}
-
-      {activeVideoCall && (
-        <div className="fixed inset-0 z-[100] bg-slate-950 p-2 sm:p-5">
-          <VideoCallStage
-            ticket={activeVideoCall.ticket}
-            participantId={activeVideoCall.participantId}
-            roomId={activeVideoCall.roomId}
-            role="agent"
-            apiBase="/api/admin/chatbot/video-calls"
-            allowInvites
-            onEnd={() => {
-              setActiveVideoCall(null);
-              void refreshVideoCalls();
-              void refreshConversations();
-            }}
-          />
-        </div>
-      )}
     </div>
   );
 }
 
-function SummaryCard({ label, value, emphasis = "text-slate-900" }: { label: string; value: number; emphasis?: string }) {
+function SummaryCard({
+  label,
+  value,
+  emphasis = "text-slate-900",
+  className = "",
+}: {
+  label: string;
+  value: number;
+  emphasis?: string;
+  className?: string;
+}) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4">
+    <div className={`rounded-xl border border-slate-200 bg-white p-4 shadow-sm ${className}`}>
       <p className="text-xs font-medium text-slate-500">{label}</p>
-      <p className={`mt-1 text-2xl font-bold ${emphasis}`}>{value}</p>
+      <p className={`mt-2 text-2xl font-bold tracking-tight ${emphasis}`}>{value}</p>
     </div>
   );
 }
@@ -868,7 +743,7 @@ function FaqManagement({
   const blankCategory = { slug: "", displayNameEn: "", displayNameHi: "", sortOrder: 0, status: "draft" as Status };
   const blankFaq = {
     categoryId: 0,
-    locationSlug: "global",
+    locationSlugs: ["global"],
     languageCode: "en" as "en" | "hi",
     question: "",
     answer: "",
@@ -881,9 +756,18 @@ function FaqManagement({
   const [editingFaq, setEditingFaq] = useState<number | null>(null);
   const [showFaqForm, setShowFaqForm] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [faqError, setFaqError] = useState("");
+  const [categoryError, setCategoryError] = useState("");
+  const faqFormRef = useRef<HTMLFormElement>(null);
+  const categoryFormRef = useRef<HTMLFormElement>(null);
+
+  function scrollToForm(formRef: React.RefObject<HTMLFormElement | null>) {
+    requestAnimationFrame(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }));
+  }
 
   function editCategory(category: Category) {
     setEditingCategory(category.id);
+    setCategoryError("");
     setCategoryForm({
       slug: category.slug,
       displayNameEn: category.displayNameEn,
@@ -891,13 +775,15 @@ function FaqManagement({
       sortOrder: category.sortOrder,
       status: category.status,
     });
+    scrollToForm(categoryFormRef);
   }
 
   function editFaq(faq: Faq) {
     setEditingFaq(faq.id);
+    setFaqError("");
     setFaqForm({
       categoryId: faq.categoryId,
-      locationSlug: faq.locationSlug,
+      locationSlugs: faq.locationSlugs,
       languageCode: faq.languageCode,
       question: faq.question,
       answer: faq.answer,
@@ -905,11 +791,13 @@ function FaqManagement({
       keywords: faq.keywords.join(", "),
     });
     setShowFaqForm(true);
+    scrollToForm(faqFormRef);
   }
 
   async function saveCategory(event: React.FormEvent) {
     event.preventDefault();
     setSaving(true);
+    setCategoryError("");
     try {
       await api(editingCategory ? `/api/admin/chatbot/faq-categories/${editingCategory}` : "/api/admin/chatbot/faq-categories", {
         method: editingCategory ? "PUT" : "POST",
@@ -919,7 +807,9 @@ function FaqManagement({
       setEditingCategory(null);
       await onSaved("Category saved.");
     } catch (error) {
-      onError(error instanceof Error ? error.message : "Could not save category.");
+      const message = error instanceof Error ? error.message : "Could not save category.";
+      setCategoryError(message);
+      onError(message);
     } finally {
       setSaving(false);
     }
@@ -928,6 +818,7 @@ function FaqManagement({
   async function saveFaq(event: React.FormEvent) {
     event.preventDefault();
     setSaving(true);
+    setFaqError("");
     try {
       const body = {
         ...faqForm,
@@ -943,7 +834,9 @@ function FaqManagement({
       setShowFaqForm(false);
       await onSaved("FAQ saved.");
     } catch (error) {
-      onError(error instanceof Error ? error.message : "Could not save FAQ.");
+      const message = error instanceof Error ? error.message : "Could not save FAQ.";
+      setFaqError(message);
+      onError(message);
     } finally {
       setSaving(false);
     }
@@ -951,8 +844,21 @@ function FaqManagement({
 
   function startFaq() {
     setEditingFaq(null);
+    setFaqError("");
     setFaqForm({ ...blankFaq, categoryId: categories[0]?.id ?? 0 });
     setShowFaqForm(true);
+    scrollToForm(faqFormRef);
+  }
+
+  function toggleFaqLocation(locationSlug: string, checked: boolean) {
+    setFaqForm((current) => {
+      return {
+        ...current,
+        locationSlugs: checked
+          ? [...new Set([...current.locationSlugs, locationSlug])]
+          : current.locationSlugs.filter((slug) => slug !== locationSlug),
+      };
+    });
   }
 
   return (
@@ -963,14 +869,15 @@ function FaqManagement({
             <h2 className="text-lg font-semibold text-slate-900">FAQ knowledge base</h2>
             <p className="mt-1 text-sm text-slate-500">Create English and Hindi answers for the chatbot.</p>
           </div>
-          <button className={buttonClass} onClick={startFaq} disabled={!categories.length}>
+          <button type="button" className={buttonClass} onClick={startFaq} disabled={!categories.length}>
             <MdOutlineAdd className="h-4 w-4" /> Add FAQ
           </button>
         </div>
 
         {showFaqForm && (
-          <form onSubmit={saveFaq} className="grid gap-3 border-b border-teal-100 bg-teal-50/50 p-5 md:grid-cols-2">
+          <form ref={faqFormRef} onSubmit={saveFaq} className="grid gap-3 border-b border-teal-100 bg-teal-50/50 p-5 md:grid-cols-2">
             <h3 className="md:col-span-2 font-semibold text-slate-800">{editingFaq ? "Edit FAQ" : "New FAQ"}</h3>
+            {faqError && <p role="alert" className="md:col-span-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{faqError}</p>}
             <label className="text-xs font-medium text-slate-600">Category
               <select className={`${inputClass} mt-1`} value={faqForm.categoryId} onChange={(event) => setFaqForm({ ...faqForm, categoryId: Number(event.target.value) })} required>
                 {categories.map((category) => <option key={category.id} value={category.id}>{category.displayNameEn} ({category.status})</option>)}
@@ -981,11 +888,26 @@ function FaqManagement({
                 <option value="en">English</option><option value="hi">Hindi</option>
               </select>
             </label>
-            <label className="text-xs font-medium text-slate-600">City
-              <select className={`${inputClass} mt-1`} value={faqForm.locationSlug} onChange={(event) => setFaqForm({ ...faqForm, locationSlug: event.target.value })}>
-                {locations.map((location) => <option key={location.slug} value={location.slug}>{location.name}</option>)}
-              </select>
-            </label>
+            <fieldset className="md:col-span-2">
+              <legend className="text-xs font-medium text-slate-600">Available in</legend>
+              <div className="mt-1 grid max-h-40 grid-cols-2 gap-2 overflow-y-auto rounded-lg border border-slate-200 bg-white p-3 sm:grid-cols-3">
+                {locations.map((location) => (
+                  <label key={location.slug} className="flex items-center gap-2 text-sm text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={faqForm.locationSlugs.includes(location.slug)}
+                      onChange={(event) => toggleFaqLocation(location.slug, event.target.checked)}
+                      className="h-4 w-4 rounded border-slate-300 text-teal-700 focus:ring-teal-600"
+                    />
+                    {location.name}
+                  </label>
+                ))}
+              </div>
+              <p className="mt-1 text-xs text-slate-500">Choose Global, one or more cities, or both.</p>
+              {!faqForm.locationSlugs.length && (
+                <p className="mt-1 text-xs text-red-700">Select Global or at least one city.</p>
+              )}
+            </fieldset>
             <label className="text-xs font-medium text-slate-600 md:col-span-2">Question
               <input className={`${inputClass} mt-1`} maxLength={500} value={faqForm.question} onChange={(event) => setFaqForm({ ...faqForm, question: event.target.value })} required />
             </label>
@@ -1002,7 +924,7 @@ function FaqManagement({
             </label>
             <div className="flex justify-end gap-2 md:col-span-2">
               <button type="button" className={secondaryButtonClass} onClick={() => setShowFaqForm(false)}>Cancel</button>
-              <button className={buttonClass} disabled={saving || !categories.length}>Save FAQ</button>
+              <button className={buttonClass} disabled={saving || !categories.length || !faqForm.locationSlugs.length}>Save FAQ</button>
             </div>
           </form>
         )}
@@ -1015,16 +937,18 @@ function FaqManagement({
                   <div className="mb-2 flex flex-wrap items-center gap-2">
                     <StatusBadge status={faq.status} />
                     <span className="text-xs text-slate-500">{faq.languageCode.toUpperCase()} · {faq.categoryNameEn}</span>
-                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
-                      {locations.find((location) => location.slug === faq.locationSlug)?.name ?? faq.locationSlug}
-                    </span>
+                    {faq.locationSlugs.map((locationSlug) => (
+                      <span key={locationSlug} className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                        {locations.find((location) => location.slug === locationSlug)?.name ?? locationSlug}
+                      </span>
+                    ))}
                   </div>
                   <h3 className="font-semibold text-slate-900">{faq.question}</h3>
                   <p className="mt-2 whitespace-pre-wrap text-sm text-slate-600">{faq.answer || "No answer yet."}</p>
                   {!!faq.keywords.length && <p className="mt-2 text-xs text-slate-400">Keywords: {faq.keywords.join(", ")}</p>}
                 </div>
-                {locations.some((location) => location.slug === faq.locationSlug) && (
-                  <button className={secondaryButtonClass} onClick={() => editFaq(faq)}><MdOutlineEdit className="h-4 w-4" /> Edit</button>
+                {faq.canEdit && (
+                  <button type="button" className={secondaryButtonClass} onClick={() => editFaq(faq)}><MdOutlineEdit className="h-4 w-4" /> Edit</button>
                 )}
               </div>
             </article>
@@ -1034,8 +958,9 @@ function FaqManagement({
       </section>
 
       <aside className="space-y-5">
-        <form onSubmit={saveCategory} className="rounded-xl border border-slate-200 bg-white p-5">
+        <form ref={categoryFormRef} onSubmit={saveCategory} className="rounded-xl border border-slate-200 bg-white p-5">
           <h2 className="mb-4 text-lg font-semibold text-slate-900">{editingCategory ? "Edit category" : "FAQ categories"}</h2>
+          {categoryError && <p role="alert" className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{categoryError}</p>}
           <div className="space-y-3">
             <label className="block text-xs font-medium text-slate-600">URL slug
               <input className={`${inputClass} mt-1`} value={categoryForm.slug} onChange={(event) => setCategoryForm({
@@ -1060,7 +985,7 @@ function FaqManagement({
               </label>
             </div>
             <div className="flex gap-2">
-              {editingCategory && <button type="button" className={secondaryButtonClass} onClick={() => { setEditingCategory(null); setCategoryForm(blankCategory); }}>Cancel</button>}
+              {editingCategory && <button type="button" className={secondaryButtonClass} onClick={() => { setEditingCategory(null); setCategoryForm(blankCategory); setCategoryError(""); }}>Cancel</button>}
               <button className={buttonClass} disabled={saving}><MdOutlineAdd className="h-4 w-4" /> {editingCategory ? "Update" : "Add category"}</button>
             </div>
           </div>

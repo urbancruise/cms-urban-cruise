@@ -98,6 +98,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
         `UPDATE chatbot_sessions
          SET assigned_cms_user_id = COALESCE(assigned_cms_user_id, ?),
              agent_chat_status = 'active',
+             conversation_type = 'agent_chat',
              last_activity_at = UTC_TIMESTAMP()
          WHERE id = ? AND status = 'active'
            AND agent_chat_status IN ('waiting', 'active')
