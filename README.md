@@ -92,8 +92,8 @@ accounts through CMS Users; only users with the `Agent` role are listed in the r
 replies are available according to the chatbot schedule in Asia/Kolkata, and conversations are
 retained for 90 days. Automated FAQ conversations can be reviewed read-only; active video calls can
 be accepted from the CMS inbox and their in-call chat transcripts are retained with the conversation.
-Agents can create a one-time participant invite from an active call; invite links expire after 30
-minutes and use `WEBSITE_ORIGIN` to open on the public website. Opt-in call recordings are kept on
+Agents can create a one-time participant invite from an active call; invite links expire after 24
+hours and use `WEBSITE_ORIGIN` to open on the public website. Opt-in call recordings are kept on
 the requesting browser; after recording stops, a download link remains available in the call.
 Standalone chatbot-agent accounts are assigned one active city in the Chatbot **Agents** panel and
 can access only that city's 24×7 chats and video calls. FAQ entries can be assigned to a city; a

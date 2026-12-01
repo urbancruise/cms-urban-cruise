@@ -58,14 +58,37 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
 
     const inviteToken = randomBytes(32).toString("hex");
     const tokenHash = createHash("sha256").update(inviteToken).digest("hex");
-    const [result] = await pool.query<ResultSetHeader>(
-      `INSERT INTO chatbot_video_call_invites (token_hash, room_id, expires_at)
-       SELECT ?, room_id, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 30 MINUTE)
-       FROM chatbot_video_call_rooms
-       WHERE room_id = ? AND status = 'active' AND expires_at > UTC_TIMESTAMP()`,
-      [tokenHash, parsedRoomId.data],
-    );
-    if (result.affectedRows !== 1) throw HttpError.notFound("Video call not found.");
+    const connection = await pool.getConnection();
+    let transactionStarted = false;
+    try {
+      await connection.beginTransaction();
+      transactionStarted = true;
+      const [extendedRooms] = await connection.query<ResultSetHeader>(
+        `UPDATE chatbot_video_call_rooms
+         SET expires_at = GREATEST(expires_at, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 DAY))
+         WHERE room_id = ? AND status = 'active' AND expires_at > UTC_TIMESTAMP()`,
+        [parsedRoomId.data],
+      );
+      if (extendedRooms.affectedRows !== 1) {
+        throw HttpError.notFound("Video call not found.");
+      }
+
+      const [result] = await connection.query<ResultSetHeader>(
+        `INSERT INTO chatbot_video_call_invites (token_hash, room_id, expires_at)
+         VALUES (?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 DAY))`,
+        [tokenHash, parsedRoomId.data],
+      );
+      if (result.affectedRows !== 1) {
+        throw HttpError.notFound("Video call not found.");
+      }
+      await connection.commit();
+      transactionStarted = false;
+    } catch (error) {
+      if (transactionStarted) await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
 
     const inviteUrl = new URL(`/video-call/invite/${inviteToken}`, env.WEBSITE_ORIGIN).toString();
     return NextResponse.json({ inviteUrl }, { headers: { "Cache-Control": "no-store" } });
