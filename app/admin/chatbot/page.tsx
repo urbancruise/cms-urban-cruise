@@ -46,6 +46,7 @@ interface Category {
 interface Faq {
   id: number;
   categoryId: number;
+  locationSlug: string;
   categorySlug: string;
   categoryNameEn: string;
   categoryNameHi: string;
@@ -107,6 +108,19 @@ interface Agent {
   displayName: string;
   isActive: boolean;
   openConversations: number;
+}
+
+interface ChatbotAgent {
+  id: number;
+  username: string;
+  displayName: string;
+  locationSlug: string | null;
+  isActive: boolean;
+}
+
+interface ChatbotLocation {
+  slug: string;
+  name: string;
 }
 
 interface BusinessDay {
@@ -180,7 +194,12 @@ export default function ChatbotAdminPage() {
     fetcher,
     { refreshInterval: realtimeConnected ? 30000 : 5000 },
   );
-  const { data: agentData, error: agentsError, mutate: refreshAgents } = useSWR<{ agents: Agent[] }>(
+  const { data: agentData, error: agentsError, mutate: refreshAgents } = useSWR<{
+    agents: Agent[];
+    chatbotAgents: ChatbotAgent[];
+    locations: ChatbotLocation[];
+    canAssignAgentCities: boolean;
+  }>(
     "/api/admin/chatbot/agents",
     fetcher,
   );
@@ -212,6 +231,9 @@ export default function ChatbotAdminPage() {
   const categories = categoryData?.categories ?? [];
   const faqs = faqData?.faqs ?? [];
   const conversations = conversationsData?.conversations ?? [];
+  const visibleTabs = agentData?.canAssignAgentCities
+    ? tabs
+    : tabs.filter(({ id }) => id === "inbox" || id === "faqs");
   const loadErrors = [
     ["Overview", overviewError],
     ["FAQ categories", categoriesError],
@@ -415,7 +437,7 @@ export default function ChatbotAdminPage() {
       </section>
 
       <nav className="mb-5 flex gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1" aria-label="Chatbot sections">
-        {tabs.map(({ id, label, icon: Icon }) => (
+        {visibleTabs.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
             className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium ${
@@ -621,6 +643,7 @@ export default function ChatbotAdminPage() {
         <FaqManagement
           categories={categories}
           faqs={faqs}
+          locations={agentData?.locations ?? []}
           onSaved={async (message) => {
             setNotice(message);
             await Promise.all([refreshCategories(), refreshFaqs(), refreshOverview()]);
@@ -629,7 +652,17 @@ export default function ChatbotAdminPage() {
         />
       )}
 
-      {tab === "agents" && (
+      {tab === "agents" && agentData?.canAssignAgentCities && (
+        <div className="space-y-5">
+        <ChatbotAgentAssignments
+          agents={agentData?.chatbotAgents ?? []}
+          locations={agentData?.locations ?? []}
+          onSaved={async (message) => {
+            setNotice(message);
+            await refreshAgents();
+          }}
+          onError={setNotice}
+        />
         <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-5">
             <div>
@@ -659,6 +692,7 @@ export default function ChatbotAdminPage() {
             </table>
           </div>
         </section>
+        </div>
       )}
 
       {tab === "settings" && (
@@ -749,20 +783,92 @@ function EmptyState({ text }: { text: string }) {
   return <div className="flex min-h-[200px] items-center justify-center p-8 text-center text-sm text-slate-400">{text}</div>;
 }
 
+function ChatbotAgentAssignments({
+  agents,
+  locations,
+  onSaved,
+  onError,
+}: {
+  agents: ChatbotAgent[];
+  locations: ChatbotLocation[];
+  onSaved: (message: string) => Promise<void>;
+  onError: (message: string) => void;
+}) {
+  const [savingAgentId, setSavingAgentId] = useState<number | null>(null);
+
+  async function assignCity(agentId: number, locationSlug: string) {
+    setSavingAgentId(agentId);
+    try {
+      await api(`/api/admin/chatbot/agents/${agentId}`, {
+        method: "PATCH",
+        body: { locationSlug: locationSlug || null },
+      });
+      await onSaved("Chatbot agent city assignment saved.");
+    } catch (error) {
+      onError(error instanceof Error ? error.message : "Could not update agent city.");
+    } finally {
+      setSavingAgentId(null);
+    }
+  }
+
+  return (
+    <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+      <div className="border-b border-slate-100 p-5">
+        <h2 className="text-lg font-semibold text-slate-900">24×7 and video-call agent cities</h2>
+        <p className="mt-1 text-sm text-slate-500">
+          Each chatbot agent can access only chats and calls for the assigned city.
+        </p>
+      </div>
+      <div className="divide-y divide-slate-100">
+        {agents.map((agent) => (
+          <div key={agent.id} className="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
+            <div>
+              <p className="font-medium text-slate-800">{agent.displayName}</p>
+              <p className="mt-1 text-xs text-slate-500">
+                @{agent.username} · {agent.isActive ? "Active" : "Disabled"}
+              </p>
+            </div>
+            <label className="w-full max-w-xs text-xs font-medium text-slate-600">
+              Assigned city
+              <select
+                className={`${inputClass} mt-1`}
+                value={agent.locationSlug ?? ""}
+                disabled={!agent.isActive || savingAgentId === agent.id}
+                onChange={(event) => void assignCity(agent.id, event.target.value)}
+              >
+                <option value="">Unassigned</option>
+                {locations.map((location) => (
+                  <option key={location.slug} value={location.slug}>{location.name}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+        ))}
+        {!agents.length && (
+          <EmptyState text="No chatbot agent accounts yet. Create accounts with the chatbot agent setup command." />
+        )}
+      </div>
+    </section>
+  );
+}
+
 function FaqManagement({
   categories,
   faqs,
+  locations,
   onSaved,
   onError,
 }: {
   categories: Category[];
   faqs: Faq[];
+  locations: ChatbotLocation[];
   onSaved: (message: string) => Promise<void>;
   onError: (message: string) => void;
 }) {
   const blankCategory = { slug: "", displayNameEn: "", displayNameHi: "", sortOrder: 0, status: "draft" as Status };
   const blankFaq = {
     categoryId: 0,
+    locationSlug: "global",
     languageCode: "en" as "en" | "hi",
     question: "",
     answer: "",
@@ -791,6 +897,7 @@ function FaqManagement({
     setEditingFaq(faq.id);
     setFaqForm({
       categoryId: faq.categoryId,
+      locationSlug: faq.locationSlug,
       languageCode: faq.languageCode,
       question: faq.question,
       answer: faq.answer,
@@ -874,6 +981,11 @@ function FaqManagement({
                 <option value="en">English</option><option value="hi">Hindi</option>
               </select>
             </label>
+            <label className="text-xs font-medium text-slate-600">City
+              <select className={`${inputClass} mt-1`} value={faqForm.locationSlug} onChange={(event) => setFaqForm({ ...faqForm, locationSlug: event.target.value })}>
+                {locations.map((location) => <option key={location.slug} value={location.slug}>{location.name}</option>)}
+              </select>
+            </label>
             <label className="text-xs font-medium text-slate-600 md:col-span-2">Question
               <input className={`${inputClass} mt-1`} maxLength={500} value={faqForm.question} onChange={(event) => setFaqForm({ ...faqForm, question: event.target.value })} required />
             </label>
@@ -903,12 +1015,17 @@ function FaqManagement({
                   <div className="mb-2 flex flex-wrap items-center gap-2">
                     <StatusBadge status={faq.status} />
                     <span className="text-xs text-slate-500">{faq.languageCode.toUpperCase()} · {faq.categoryNameEn}</span>
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                      {locations.find((location) => location.slug === faq.locationSlug)?.name ?? faq.locationSlug}
+                    </span>
                   </div>
                   <h3 className="font-semibold text-slate-900">{faq.question}</h3>
                   <p className="mt-2 whitespace-pre-wrap text-sm text-slate-600">{faq.answer || "No answer yet."}</p>
                   {!!faq.keywords.length && <p className="mt-2 text-xs text-slate-400">Keywords: {faq.keywords.join(", ")}</p>}
                 </div>
-                <button className={secondaryButtonClass} onClick={() => editFaq(faq)}><MdOutlineEdit className="h-4 w-4" /> Edit</button>
+                {locations.some((location) => location.slug === faq.locationSlug) && (
+                  <button className={secondaryButtonClass} onClick={() => editFaq(faq)}><MdOutlineEdit className="h-4 w-4" /> Edit</button>
+                )}
               </div>
             </article>
           ))}

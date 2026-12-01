@@ -7,7 +7,10 @@ import { rateLimit } from "@/lib/rate-limit";
 import { logActivity } from "@/lib/activity";
 import {
   chatbotFaqInputSchema,
+  canAccessChatbotLocation,
+  getChatbotLocationScope,
   getChatbotActorName,
+  isActiveChatbotLocation,
   normalizeChatbotKeyword,
 } from "@/lib/chatbot-admin";
 
@@ -25,6 +28,7 @@ interface FaqRow extends RowDataPacket {
   needs_approval: number;
   published_at: string | null;
   updated_at: string;
+  location_slug: string;
 }
 
 interface KeywordRow extends RowDataPacket {
@@ -36,7 +40,8 @@ export async function GET(request: NextRequest) {
   try {
     const rl = rateLimit(request, { windowMs: 60_000, max: 120 });
     if (!rl.ok) return rl.response!;
-    await requirePermission(request, ["chatbot.manage"]);
+    const actor = await requirePermission(request, ["chatbot.manage"]);
+    const locationScope = await getChatbotLocationScope(actor);
 
     const { searchParams } = new URL(request.url);
     const search = (searchParams.get("search") || "").trim();
@@ -49,7 +54,11 @@ export async function GET(request: NextRequest) {
     }
 
     const filters: string[] = [];
-    const values: string[] = [];
+    const values: unknown[] = [];
+    if (locationScope !== null) {
+      filters.push("f.location_slug IN (?)");
+      values.push(["global", ...locationScope]);
+    }
     if (search) {
       filters.push("(f.question LIKE ? OR f.answer LIKE ?)");
       values.push(`%${search}%`, `%${search}%`);
@@ -63,7 +72,7 @@ export async function GET(request: NextRequest) {
       `SELECT f.id, f.category_id, c.slug AS category_slug,
          c.display_name_en AS category_name_en, c.display_name_hi AS category_name_hi,
          c.status AS category_status, f.language_code, f.question, f.answer,
-         f.status, f.needs_approval, f.published_at, f.updated_at
+         f.status, f.needs_approval, f.published_at, f.updated_at, f.location_slug
        FROM chatbot_faqs f
        JOIN faq_categories c ON c.id = f.category_id
        ${where}
@@ -90,6 +99,7 @@ export async function GET(request: NextRequest) {
       faqs: rows.map((row) => ({
         id: row.id,
         categoryId: row.category_id,
+        locationSlug: row.location_slug,
         categorySlug: row.category_slug,
         categoryNameEn: row.category_name_en,
         categoryNameHi: row.category_name_hi,
@@ -126,6 +136,10 @@ export async function POST(request: NextRequest) {
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.issues[0]?.message || "Invalid FAQ." }, { status: 400 });
     }
+    const locationScope = await getChatbotLocationScope(actor);
+    if (!canAccessChatbotLocation(locationScope, parsed.data.locationSlug)) {
+      return NextResponse.json({ error: "You can only manage FAQs for your assigned city." }, { status: 403 });
+    }
 
     const [categories] = await connection.query<RowDataPacket[]>(
       "SELECT id, status FROM faq_categories WHERE id = ? LIMIT 1",
@@ -137,15 +151,19 @@ export async function POST(request: NextRequest) {
     if (parsed.data.status === "published" && categories[0].status !== "published") {
       return NextResponse.json({ error: "Publish the category before publishing its FAQs." }, { status: 400 });
     }
+    if (!await isActiveChatbotLocation(parsed.data.locationSlug)) {
+      return NextResponse.json({ error: "Select an active city for this FAQ." }, { status: 400 });
+    }
 
     await connection.beginTransaction();
     try {
       const [result] = await connection.query<ResultSetHeader>(
         `INSERT INTO chatbot_faqs
-          (category_id, language_code, question, answer, status, needs_approval, published_at)
-         VALUES (?, ?, ?, ?, ?, ?, IF(? = 'published', UTC_TIMESTAMP(), NULL))`,
+          (category_id, location_slug, language_code, question, answer, status, needs_approval, published_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, IF(? = 'published', UTC_TIMESTAMP(), NULL))`,
         [
           parsed.data.categoryId,
+          parsed.data.locationSlug,
           parsed.data.languageCode,
           parsed.data.question,
           parsed.data.answer || null,
@@ -162,7 +180,11 @@ export async function POST(request: NextRequest) {
         entityType: "chatbot_faq",
         entityId: result.insertId,
         entityName: parsed.data.question,
-        changes: { status: parsed.data.status, languageCode: parsed.data.languageCode },
+        changes: {
+          status: parsed.data.status,
+          languageCode: parsed.data.languageCode,
+          locationSlug: parsed.data.locationSlug,
+        },
         request,
       });
       return NextResponse.json({ success: true, id: result.insertId }, { status: 201 });

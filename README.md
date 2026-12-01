@@ -95,6 +95,11 @@ be accepted from the CMS inbox and their in-call chat transcripts are retained w
 Agents can create a one-time participant invite from an active call; invite links expire after 30
 minutes and use `WEBSITE_ORIGIN` to open on the public website. Opt-in call recordings are kept on
 the requesting browser; after recording stops, a download link remains available in the call.
+Standalone chatbot-agent accounts are assigned one active city in the Chatbot **Agents** panel and
+can access only that city's 24×7 chats and video calls. FAQ entries can be assigned to a city; a
+matching city FAQ takes precedence over a global FAQ, with the global answer used as fallback.
+Apply the chatbot repository's migration `010_city_scoped_agents_and_faqs.sql` before using these
+city assignment and FAQ controls.
 
 Live inbox updates and agent replies use the separate Socket.IO process in the chatbot repository.
 Set the same server-only `CHATBOT_REALTIME_SECRET` in the CMS and chatbot environments, and set

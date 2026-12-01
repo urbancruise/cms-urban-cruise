@@ -1,11 +1,30 @@
 import { z } from "zod";
 import type { RowDataPacket } from "mysql2/promise";
 import pool from "@/lib/db";
+import { isAdmin, type AuthPayload } from "@/lib/auth-guard";
+import { getWebsiteBlogCitySlug } from "@/lib/website-blogs";
 
 const timeSchema = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
 
+export async function getChatbotLocationScope(actor: AuthPayload): Promise<string[] | null> {
+  if (isAdmin(actor)) return null;
+  const [rows] = await pool.query<Array<RowDataPacket & { name: string }>>(
+    `SELECT DISTINCT c.name
+     FROM user_cities uc
+     JOIN cities c ON c.id = uc.city_id
+     WHERE uc.user_id = ? AND c.is_active = 1`,
+    [actor.userId],
+  );
+  return rows.map((row) => getWebsiteBlogCitySlug(row.name));
+}
+
+export function canAccessChatbotLocation(scope: string[] | null, locationSlug: string) {
+  return scope === null || scope.includes(locationSlug);
+}
+
 export const chatbotFaqInputSchema = z.object({
   categoryId: z.number().int().positive(),
+  locationSlug: z.string().min(1).max(80).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).default("global"),
   languageCode: z.enum(["en", "hi"]),
   question: z.string().trim().min(1).max(500),
   answer: z.string().trim().max(8000),
@@ -15,6 +34,14 @@ export const chatbotFaqInputSchema = z.object({
   path: ["answer"],
   message: "Add an answer before publishing an FAQ.",
 });
+
+export async function isActiveChatbotLocation(locationSlug: string) {
+  if (locationSlug === "global") return true;
+  const [rows] = await pool.query<Array<RowDataPacket & { name: string }>>(
+    "SELECT name FROM cities WHERE is_active = 1 AND LOWER(TRIM(name)) <> 'global'",
+  );
+  return rows.some((row) => getWebsiteBlogCitySlug(row.name) === locationSlug);
+}
 
 export const chatbotCategoryInputSchema = z.object({
   slug: z.string().trim().min(1).max(120).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),

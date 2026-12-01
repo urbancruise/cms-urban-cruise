@@ -4,6 +4,7 @@ import pool from "@/lib/db";
 import { requirePermission } from "@/lib/auth-guard";
 import { respondError } from "@/lib/api-error";
 import { rateLimit } from "@/lib/rate-limit";
+import { getChatbotLocationScope } from "@/lib/chatbot-admin";
 
 const locationFilter = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const allowedStatuses = ["all", "automated", "waiting", "active", "closed"] as const;
@@ -29,6 +30,7 @@ export async function GET(request: NextRequest) {
     const rl = rateLimit(request, { windowMs: 60_000, max: 120 });
     if (!rl.ok) return rl.response!;
     const actor = await requirePermission(request, ["chatbot.manage"]);
+    const locationScope = await getChatbotLocationScope(actor);
     const { searchParams } = new URL(request.url);
     const location = searchParams.get("location") || "all";
     const status = searchParams.get("status") || "all";
@@ -37,6 +39,9 @@ export async function GET(request: NextRequest) {
     }
     if (!allowedStatuses.includes(status as (typeof allowedStatuses)[number])) {
       return NextResponse.json({ error: "Invalid conversation status." }, { status: 400 });
+    }
+    if (locationScope !== null && location !== "all" && !locationScope.includes(location)) {
+      return NextResponse.json({ error: "You can only access conversations for your assigned city." }, { status: 403 });
     }
 
     const conditions = [
@@ -52,7 +57,11 @@ export async function GET(request: NextRequest) {
           AND recent.created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 90 DAY)
       )`,
     ];
-    const params: Array<string | number> = [actor.userId];
+    const params: Array<string | number | string[]> = [actor.userId];
+    if (locationScope !== null) {
+      conditions.push(locationScope.length ? "s.location_slug IN (?)" : "1 = 0");
+      if (locationScope.length) params.push(locationScope);
+    }
     if (location !== "all") {
       conditions.push("s.location_slug = ?");
       params.push(location);
@@ -89,7 +98,11 @@ export async function GET(request: NextRequest) {
           AND recent.created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 90 DAY)
       )`,
     ];
-    const countParams: Array<string | number> = [actor.userId];
+    const countParams: Array<string | number | string[]> = [actor.userId];
+    if (locationScope !== null) {
+      countConditions.push(locationScope.length ? "s.location_slug IN (?)" : "1 = 0");
+      if (locationScope.length) countParams.push(locationScope);
+    }
     if (status !== "all") {
       countConditions.push("s.agent_chat_status = ?");
       countParams.push(status === "automated" ? "none" : status);

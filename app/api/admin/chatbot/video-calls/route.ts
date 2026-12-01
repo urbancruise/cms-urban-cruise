@@ -4,6 +4,7 @@ import pool from "@/lib/db";
 import { requirePermission } from "@/lib/auth-guard";
 import { respondError } from "@/lib/api-error";
 import { rateLimit } from "@/lib/rate-limit";
+import { getChatbotLocationScope } from "@/lib/chatbot-admin";
 
 interface VideoCallRow extends RowDataPacket {
   room_id: string;
@@ -30,6 +31,13 @@ export async function GET(request: NextRequest) {
     const rl = rateLimit(request, { windowMs: 60_000, max: 120 });
     if (!rl.ok) return rl.response!;
     const actor = await requirePermission(request, ["chatbot.manage"]);
+    const locationScope = await getChatbotLocationScope(actor);
+    const locationCondition = locationScope === null
+      ? ""
+      : locationScope.length ? "AND s.location_slug IN (?)" : "AND 1 = 0";
+    const queryParams: Array<string | number | string[]> = locationScope?.length
+      ? [locationScope, actor.userId]
+      : [actor.userId];
     const [[rows], [scheduledRows]] = await Promise.all([
       pool.query<VideoCallRow[]>(
       `SELECT r.room_id, r.session_id, s.location_slug, r.status, r.created_at,
@@ -43,6 +51,7 @@ export async function GET(request: NextRequest) {
        WHERE s.status = 'active'
          AND s.assigned_agent_id IS NULL
          AND r.created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 90 DAY)
+         ${locationCondition}
          AND (
            s.assigned_cms_user_id = ?
            OR (
@@ -53,18 +62,19 @@ export async function GET(request: NextRequest) {
          )
        ORDER BY (s.assigned_cms_user_id IS NULL) DESC, r.created_at DESC
        LIMIT 100`,
-      [actor.userId],
+      queryParams,
       ),
       pool.query<ScheduledCallRow[]>(
         `SELECT v.session_id, s.location_slug, v.name, v.email, v.phone, v.scheduled_at, v.time_zone
          FROM chatbot_video_call_requests v
          JOIN chatbot_sessions s ON s.id = v.session_id
          WHERE s.status = 'active' AND s.assigned_agent_id IS NULL
+           ${locationCondition}
            AND (s.assigned_cms_user_id IS NULL OR s.assigned_cms_user_id = ?)
            AND v.expires_at > UTC_TIMESTAMP()
          ORDER BY v.scheduled_at ASC
          LIMIT 100`,
-        [actor.userId],
+        locationScope?.length ? [locationScope, actor.userId] : [actor.userId],
       ),
     ]);
     return NextResponse.json(

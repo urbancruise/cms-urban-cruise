@@ -6,6 +6,7 @@ import { respondError } from "@/lib/api-error";
 import { rateLimit } from "@/lib/rate-limit";
 import {
   chatbotReplyInputSchema,
+  getChatbotLocationScope,
   getChatbotId,
   getCurrentChatbotServiceMode,
 } from "@/lib/chatbot-admin";
@@ -32,9 +33,10 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
     const rl = rateLimit(request, { windowMs: 60_000, max: 120 });
     if (!rl.ok) return rl.response!;
     const actor = await requirePermission(request, ["chatbot.manage"]);
+    const locationScope = await getChatbotLocationScope(actor);
     const sessionId = getChatbotId((await params).id);
     if (!sessionId) return NextResponse.json({ error: "Invalid conversation ID." }, { status: 400 });
-    const session = await findAccessibleSession(sessionId, actor.userId);
+    const session = await findAccessibleSession(sessionId, actor.userId, locationScope);
     if (!session) return NextResponse.json({ error: "Conversation not found." }, { status: 404 });
 
     const [messages] = await pool.query<MessageRow[]>(
@@ -67,6 +69,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
     const rl = rateLimit(request, { windowMs: 60_000, max: 60 });
     if (!rl.ok) return rl.response!;
     const actor = await requirePermission(request, ["chatbot.manage"]);
+    const locationScope = await getChatbotLocationScope(actor);
     if ((await getCurrentChatbotServiceMode()) !== "day") {
       return NextResponse.json({ error: "Agent support is closed outside 09:00–21:00 IST." }, { status: 409 });
     }
@@ -86,6 +89,11 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
 
     await connection.beginTransaction();
     try {
+      const locationCondition = locationScope === null
+        ? ""
+        : locationScope.length ? "AND location_slug IN (?)" : "AND 1 = 0";
+      const updateParams: Array<string | number | string[]> = [actor.userId, sessionId, actor.userId];
+      if (locationScope?.length) updateParams.push(locationScope);
       const [updated] = await connection.query<ResultSetHeader>(
         `UPDATE chatbot_sessions
          SET assigned_cms_user_id = COALESCE(assigned_cms_user_id, ?),
@@ -94,8 +102,9 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
          WHERE id = ? AND status = 'active'
            AND agent_chat_status IN ('waiting', 'active')
            AND assigned_agent_id IS NULL
-           AND (assigned_cms_user_id IS NULL OR assigned_cms_user_id = ?)`,
-        [actor.userId, sessionId, actor.userId],
+           AND (assigned_cms_user_id IS NULL OR assigned_cms_user_id = ?)
+           ${locationCondition}`,
+        updateParams,
       );
       if (updated.affectedRows !== 1) {
         await connection.rollback();
@@ -139,23 +148,30 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
     const rl = rateLimit(request, { windowMs: 60_000, max: 30 });
     if (!rl.ok) return rl.response!;
     const actor = await requirePermission(request, ["chatbot.manage"]);
+    const locationScope = await getChatbotLocationScope(actor);
     const sessionId = getChatbotId((await params).id);
     if (!sessionId) return NextResponse.json({ error: "Invalid conversation ID." }, { status: 400 });
-    const session = await findAccessibleSession(sessionId, actor.userId);
+    const session = await findAccessibleSession(sessionId, actor.userId, locationScope);
     if (!session || !["waiting", "active"].includes(session.agent_chat_status)) {
       return NextResponse.json({ error: "Conversation not found." }, { status: 404 });
     }
 
     await connection.beginTransaction();
     try {
+      const locationCondition = locationScope === null
+        ? ""
+        : locationScope.length ? "AND location_slug IN (?)" : "AND 1 = 0";
+      const updateParams: Array<string | number | string[]> = [sessionId, actor.userId];
+      if (locationScope?.length) updateParams.push(locationScope);
       const [result] = await connection.query<ResultSetHeader>(
         `UPDATE chatbot_sessions
          SET agent_chat_status = 'closed'
          WHERE id = ? AND status = 'active'
            AND agent_chat_status IN ('waiting', 'active')
            AND assigned_agent_id IS NULL
-           AND (assigned_cms_user_id IS NULL OR assigned_cms_user_id = ?)`,
-        [sessionId, actor.userId],
+           AND (assigned_cms_user_id IS NULL OR assigned_cms_user_id = ?)
+           ${locationCondition}`,
+        updateParams,
       );
       if (!result.affectedRows) {
         await connection.rollback();
@@ -180,7 +196,12 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
   }
 }
 
-async function findAccessibleSession(sessionId: number, userId: number) {
+async function findAccessibleSession(sessionId: number, userId: number, locationScope: string[] | null) {
+  const locationCondition = locationScope === null
+    ? ""
+    : locationScope.length ? "AND location_slug IN (?)" : "AND 1 = 0";
+  const params: Array<string | number | string[]> = [sessionId, userId];
+  if (locationScope?.length) params.push(locationScope);
   const [rows] = await pool.query<SessionRow[]>(
     `SELECT id, agent_chat_status, assigned_agent_id, assigned_cms_user_id
      FROM chatbot_sessions
@@ -188,8 +209,9 @@ async function findAccessibleSession(sessionId: number, userId: number) {
        AND agent_chat_status IN ('none', 'waiting', 'active', 'closed')
        AND (assigned_cms_user_id IS NULL OR assigned_cms_user_id = ?)
        AND assigned_agent_id IS NULL
+       ${locationCondition}
      LIMIT 1`,
-    [sessionId, userId],
+    params,
   );
   return rows[0] ?? null;
 }

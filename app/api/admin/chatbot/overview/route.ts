@@ -4,20 +4,37 @@ import pool from "@/lib/db";
 import { requirePermission } from "@/lib/auth-guard";
 import { respondError } from "@/lib/api-error";
 import { rateLimit } from "@/lib/rate-limit";
+import { getChatbotLocationScope } from "@/lib/chatbot-admin";
 
 export async function GET(request: NextRequest) {
   try {
     const rl = rateLimit(request, { windowMs: 60_000, max: 120 });
     if (!rl.ok) return rl.response!;
-    await requirePermission(request, ["chatbot.manage"]);
+    const actor = await requirePermission(request, ["chatbot.manage"]);
+    const locationScope = await getChatbotLocationScope(actor);
+    const faqLocationSlugs = locationScope === null ? null : ["global", ...locationScope];
+    const sessionLocationCondition = locationScope === null
+      ? ""
+      : locationScope.length ? "AND location_slug IN (?)" : "AND 1 = 0";
 
-    const [[faqRows], [sessionRows], [agentRows], [settingRows]] = await Promise.all([
-      pool.query<RowDataPacket[]>(
+    const faqQuery = faqLocationSlugs
+      ? pool.query<RowDataPacket[]>(
+        `SELECT
+           SUM(status = 'published' AND answer IS NOT NULL AND answer <> '') AS published,
+           SUM(status = 'draft') AS drafts
+         FROM chatbot_faqs
+         WHERE location_slug IN (?)`,
+        [faqLocationSlugs],
+      )
+      : pool.query<RowDataPacket[]>(
         `SELECT
            SUM(status = 'published' AND answer IS NOT NULL AND answer <> '') AS published,
            SUM(status = 'draft') AS drafts
          FROM chatbot_faqs`,
-      ),
+      );
+    const sessionQueryParams: string[][] = locationScope?.length ? [locationScope] : [];
+    const [[faqRows], [sessionRows], [agentRows], [settingRows]] = await Promise.all([
+      faqQuery,
       pool.query<RowDataPacket[]>(
         `SELECT
            SUM(agent_chat_status = 'waiting') AS waiting,
@@ -25,7 +42,9 @@ export async function GET(request: NextRequest) {
          FROM chatbot_sessions
          WHERE status = 'active'
            AND agent_chat_status IN ('waiting', 'active')
-           AND last_activity_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 90 DAY)`,
+           AND last_activity_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 90 DAY)
+           ${sessionLocationCondition}`,
+        sessionQueryParams,
       ),
       pool.query<RowDataPacket[]>(
         `SELECT COUNT(DISTINCT u.id) AS active_agents

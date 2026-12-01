@@ -265,6 +265,16 @@ export const WEBSITE_PERMISSION_TREE: PermissionGroup[] = [
   },
 ];
 
+export const CITY_PERMISSION_TREE: PermissionGroup[] = [
+  {
+    key: "chatbot.manage",
+    label: "Chatbot support",
+    icon: MdOutlineChat,
+    permKey: "chatbot.manage",
+  },
+  ...WEBSITE_PERMISSION_TREE,
+];
+
 export const SEO_PERMISSION_TREE: PermissionGroup[] = [
   {
     key: "seo.view",

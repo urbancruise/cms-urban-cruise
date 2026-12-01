@@ -11,6 +11,7 @@ export type EntityType =
   | "profile"
   | "blog"
   | "chatbot_faq"
+  | "chatbot_agent"
   | "chatbot_faq_category"
   | "chatbot_settings"
   | "chatbot_holiday";
@@ -46,6 +47,7 @@ const ENTITY_LABEL: Record<EntityType, string> = {
   profile: "Profile",
   blog: "Blog post",
   chatbot_faq: "Chatbot FAQ",
+  chatbot_agent: "Chatbot agent",
   chatbot_faq_category: "Chatbot FAQ category",
   chatbot_settings: "Chatbot settings",
   chatbot_holiday: "Chatbot holiday",
@@ -58,6 +60,7 @@ const ENTITY_LINK: Record<EntityType, string> = {
   profile: "/admin/profile",
   blog: "/admin/website/blog",
   chatbot_faq: "/admin/chatbot",
+  chatbot_agent: "/admin/chatbot",
   chatbot_faq_category: "/admin/chatbot",
   chatbot_settings: "/admin/chatbot",
   chatbot_holiday: "/admin/chatbot",

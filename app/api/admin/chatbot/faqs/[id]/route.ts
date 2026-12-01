@@ -7,8 +7,11 @@ import { rateLimit } from "@/lib/rate-limit";
 import { logActivity } from "@/lib/activity";
 import {
   chatbotFaqInputSchema,
+  canAccessChatbotLocation,
+  getChatbotLocationScope,
   getChatbotActorName,
   getChatbotId,
+  isActiveChatbotLocation,
   normalizeChatbotKeyword,
 } from "@/lib/chatbot-admin";
 
@@ -34,12 +37,19 @@ export async function PUT(
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.issues[0]?.message || "Invalid FAQ." }, { status: 400 });
     }
+    const locationScope = await getChatbotLocationScope(actor);
+    if (!canAccessChatbotLocation(locationScope, parsed.data.locationSlug)) {
+      return NextResponse.json({ error: "You can only manage FAQs for your assigned city." }, { status: 403 });
+    }
 
     const [existingRows] = await connection.query<RowDataPacket[]>(
-      "SELECT id FROM chatbot_faqs WHERE id = ? LIMIT 1",
+      "SELECT id, location_slug FROM chatbot_faqs WHERE id = ? LIMIT 1",
       [faqId],
     );
     if (!existingRows[0]) return NextResponse.json({ error: "FAQ not found." }, { status: 404 });
+    if (!canAccessChatbotLocation(locationScope, String(existingRows[0].location_slug))) {
+      return NextResponse.json({ error: "You can only manage FAQs for your assigned city." }, { status: 403 });
+    }
 
     const [categories] = await connection.query<RowDataPacket[]>(
       "SELECT id, status FROM faq_categories WHERE id = ? LIMIT 1",
@@ -49,16 +59,20 @@ export async function PUT(
     if (parsed.data.status === "published" && categories[0].status !== "published") {
       return NextResponse.json({ error: "Publish the category before publishing its FAQs." }, { status: 400 });
     }
+    if (!await isActiveChatbotLocation(parsed.data.locationSlug)) {
+      return NextResponse.json({ error: "Select an active city for this FAQ." }, { status: 400 });
+    }
 
     await connection.beginTransaction();
     try {
       const [result] = await connection.query<ResultSetHeader>(
         `UPDATE chatbot_faqs
-         SET category_id = ?, language_code = ?, question = ?, answer = ?, status = ?,
+         SET category_id = ?, location_slug = ?, language_code = ?, question = ?, answer = ?, status = ?,
              needs_approval = ?, published_at = IF(? = 'published', COALESCE(published_at, UTC_TIMESTAMP()), NULL)
          WHERE id = ?`,
         [
           parsed.data.categoryId,
+          parsed.data.locationSlug,
           parsed.data.languageCode,
           parsed.data.question,
           parsed.data.answer || null,
@@ -76,7 +90,11 @@ export async function PUT(
         entityType: "chatbot_faq",
         entityId: faqId,
         entityName: parsed.data.question,
-        changes: { status: parsed.data.status, languageCode: parsed.data.languageCode },
+        changes: {
+          status: parsed.data.status,
+          languageCode: parsed.data.languageCode,
+          locationSlug: parsed.data.locationSlug,
+        },
         request,
       });
       return NextResponse.json({ success: true, id: faqId, changed: result.affectedRows > 0 });

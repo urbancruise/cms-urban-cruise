@@ -9,6 +9,7 @@ import { respondError } from "@/lib/api-error";
 import { HttpError } from "@/lib/http-error";
 import { rateLimit } from "@/lib/rate-limit";
 import { verifyChatbotVideoTicket } from "@/lib/chatbot-video-ticket";
+import { getChatbotLocationScope } from "@/lib/chatbot-admin";
 
 interface AccessibleCallRow extends RowDataPacket {
   session_id: number;
@@ -23,6 +24,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
     const rl = rateLimit(request, { windowMs: 60_000, max: 20 });
     if (!rl.ok) return rl.response!;
     const actor = await requirePermission(request, ["chatbot.manage"]);
+    const locationScope = await getChatbotLocationScope(actor);
     const parsed = inviteSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) throw HttpError.badRequest("Invalid video-call invite request.");
 
@@ -32,6 +34,12 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
     const claims = verifyChatbotVideoTicket(parsed.data.ticket, parsedRoomId.data);
     if (!claims) throw HttpError.unauthorized("Invalid video-call ticket.");
 
+    const locationCondition = locationScope === null
+      ? ""
+      : locationScope.length ? "AND s.location_slug IN (?)" : "AND 1 = 0";
+    const queryParams: Array<string | number | string[]> = locationScope?.length
+      ? [parsedRoomId.data, locationScope, actor.userId]
+      : [parsedRoomId.data, actor.userId];
     const [calls] = await pool.query<AccessibleCallRow[]>(
       `SELECT r.session_id
        FROM chatbot_video_call_rooms r
@@ -39,9 +47,10 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
        WHERE r.room_id = ? AND r.status = 'active' AND r.expires_at > UTC_TIMESTAMP()
          AND r.created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 90 DAY)
          AND s.status = 'active' AND s.assigned_agent_id IS NULL
+         ${locationCondition}
          AND s.assigned_cms_user_id = ?
        LIMIT 1`,
-      [parsedRoomId.data, actor.userId],
+      queryParams,
     );
     if (!calls[0] || Number(calls[0].session_id) !== claims.sessionId) {
       throw HttpError.notFound("Video call not found.");

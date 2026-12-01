@@ -7,6 +7,7 @@ import { respondError } from "@/lib/api-error";
 import { HttpError } from "@/lib/http-error";
 import { rateLimit } from "@/lib/rate-limit";
 import { verifyChatbotVideoTicket } from "@/lib/chatbot-video-ticket";
+import { getChatbotLocationScope } from "@/lib/chatbot-admin";
 
 interface RoomMessageRow extends RowDataPacket {
   id: number;
@@ -31,10 +32,11 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
     const rl = rateLimit(request, { windowMs: 60_000, max: 120 });
     if (!rl.ok) return rl.response!;
     const actor = await requirePermission(request, ["chatbot.manage"]);
+    const locationScope = await getChatbotLocationScope(actor);
     const { roomId: rawRoomId } = await params;
     const parsedRoomId = roomIdSchema.safeParse(rawRoomId);
     if (!parsedRoomId.success) throw HttpError.notFound("Video call not found.");
-    const sessionId = await findAccessibleCall(parsedRoomId.data, actor.userId, false);
+    const sessionId = await findAccessibleCall(parsedRoomId.data, actor.userId, false, locationScope);
     if (sessionId === null) throw HttpError.notFound("Video call not found.");
     const [messages] = await pool.query<RoomMessageRow[]>(
       `SELECT m.id, m.message_type, m.body, m.created_at
@@ -68,6 +70,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
     const rl = rateLimit(request, { windowMs: 60_000, max: 60 });
     if (!rl.ok) return rl.response!;
     const actor = await requirePermission(request, ["chatbot.manage"]);
+    const locationScope = await getChatbotLocationScope(actor);
     const parsed = messageSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) throw HttpError.badRequest("Invalid video-call message.");
     const { roomId: rawRoomId } = await params;
@@ -76,7 +79,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
     const claims = verifyChatbotVideoTicket(parsed.data.ticket, parsedRoomId.data);
     if (!claims) throw HttpError.unauthorized("Invalid video-call ticket.");
 
-    const sessionId = await findAccessibleCall(parsedRoomId.data, actor.userId, true);
+    const sessionId = await findAccessibleCall(parsedRoomId.data, actor.userId, true, locationScope);
     if (sessionId === null || sessionId !== claims.sessionId) throw HttpError.notFound("Video call not found.");
     const [result] = await pool.query<ResultSetHeader>(
       `INSERT INTO chatbot_messages (session_id, message_type, body)
@@ -102,17 +105,29 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
   }
 }
 
-async function findAccessibleCall(roomId: string, userId: number, requireActive: boolean) {
+async function findAccessibleCall(
+  roomId: string,
+  userId: number,
+  requireActive: boolean,
+  locationScope: string[] | null,
+) {
+  const locationCondition = locationScope === null
+    ? ""
+    : locationScope.length ? "AND s.location_slug IN (?)" : "AND 1 = 0";
+  const params: Array<string | number | string[]> = [roomId];
+  if (locationScope?.length) params.push(locationScope);
+  params.push(userId);
   const [rows] = await pool.query<AccessibleCallRow[]>(
     `SELECT r.session_id
      FROM chatbot_video_call_rooms r
      JOIN chatbot_sessions s ON s.id = r.session_id
      WHERE r.room_id = ? AND r.created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 90 DAY)
        AND s.status = 'active' AND s.assigned_agent_id IS NULL
+       ${locationCondition}
        AND s.assigned_cms_user_id = ?
        ${requireActive ? "AND r.status = 'active' AND r.expires_at > UTC_TIMESTAMP()" : ""}
      LIMIT 1`,
-    [roomId, userId],
+    params,
   );
   return rows[0] ? Number(rows[0].session_id) : null;
 }
