@@ -124,6 +124,7 @@ const tabs: { id: Tab; label: string; icon: typeof MdOutlineChat }[] = [
 ];
 
 const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const FAQS_PER_PAGE = 10;
 const inputClass = "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-100";
 const buttonClass = "inline-flex items-center justify-center gap-2 rounded-lg bg-teal-600 px-4 py-2 text-sm font-medium text-white hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-50";
 const secondaryButtonClass = "inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50";
@@ -756,10 +757,32 @@ function FaqManagement({
   const [editingFaq, setEditingFaq] = useState<number | null>(null);
   const [showFaqForm, setShowFaqForm] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [deletingFaq, setDeletingFaq] = useState<number | null>(null);
+  const [expandedFaqIds, setExpandedFaqIds] = useState<Set<number>>(() => new Set());
+  const [faqPage, setFaqPage] = useState(1);
+  const [faqStatusFilter, setFaqStatusFilter] = useState<"all" | Status>("all");
   const [faqError, setFaqError] = useState("");
   const [categoryError, setCategoryError] = useState("");
   const faqFormRef = useRef<HTMLFormElement>(null);
   const categoryFormRef = useRef<HTMLFormElement>(null);
+  const filteredFaqs = faqStatusFilter === "all"
+    ? faqs
+    : faqs.filter((faq) => faq.status === faqStatusFilter);
+  const totalFaqPages = Math.ceil(filteredFaqs.length / FAQS_PER_PAGE);
+  const currentFaqPage = Math.min(faqPage, Math.max(1, totalFaqPages));
+  const visibleFaqs = filteredFaqs.slice(
+    (currentFaqPage - 1) * FAQS_PER_PAGE,
+    currentFaqPage * FAQS_PER_PAGE,
+  );
+
+  function toggleFaqAnswer(faqId: number) {
+    setExpandedFaqIds((current) => {
+      const next = new Set(current);
+      if (next.has(faqId)) next.delete(faqId);
+      else next.add(faqId);
+      return next;
+    });
+  }
 
   function scrollToForm(formRef: React.RefObject<HTMLFormElement | null>) {
     requestAnimationFrame(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }));
@@ -842,6 +865,24 @@ function FaqManagement({
     }
   }
 
+  async function deleteFaq(faq: Faq) {
+    if (!window.confirm(`Delete "${faq.question}"? This cannot be undone.`)) return;
+    setDeletingFaq(faq.id);
+    try {
+      await api(`/api/admin/chatbot/faqs/${faq.id}`, { method: "DELETE" });
+      if (editingFaq === faq.id) {
+        setEditingFaq(null);
+        setShowFaqForm(false);
+        setFaqForm({ ...blankFaq, categoryId: categories[0]?.id ?? 0 });
+      }
+      await onSaved("FAQ deleted.");
+    } catch (error) {
+      onError(error instanceof Error ? error.message : "Could not delete FAQ.");
+    } finally {
+      setDeletingFaq(null);
+    }
+  }
+
   function startFaq() {
     setEditingFaq(null);
     setFaqError("");
@@ -869,9 +910,26 @@ function FaqManagement({
             <h2 className="text-lg font-semibold text-slate-900">FAQ knowledge base</h2>
             <p className="mt-1 text-sm text-slate-500">Create English and Hindi answers for the chatbot.</p>
           </div>
-          <button type="button" className={buttonClass} onClick={startFaq} disabled={!categories.length}>
-            <MdOutlineAdd className="h-4 w-4" /> Add FAQ
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="sr-only" htmlFor="faq-status-filter">Filter FAQs by status</label>
+            <select
+              id="faq-status-filter"
+              value={faqStatusFilter}
+              onChange={(event) => {
+                setFaqStatusFilter(event.target.value as "all" | Status);
+                setFaqPage(1);
+              }}
+              className="min-w-[150px] rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-100"
+            >
+              <option value="all">All statuses</option>
+              <option value="draft">Draft</option>
+              <option value="published">Published</option>
+              <option value="archived">Archived</option>
+            </select>
+            <button type="button" className={buttonClass} onClick={startFaq} disabled={!categories.length}>
+              <MdOutlineAdd className="h-4 w-4" /> Add FAQ
+            </button>
+          </div>
         </div>
 
         {showFaqForm && (
@@ -930,7 +988,7 @@ function FaqManagement({
         )}
 
         <div className="divide-y divide-slate-100">
-          {faqs.map((faq) => (
+          {visibleFaqs.map((faq) => (
             <article key={faq.id} className="p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
@@ -943,18 +1001,79 @@ function FaqManagement({
                       </span>
                     ))}
                   </div>
-                  <h3 className="font-semibold text-slate-900">{faq.question}</h3>
-                  <p className="mt-2 whitespace-pre-wrap text-sm text-slate-600">{faq.answer || "No answer yet."}</p>
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <h3 className="min-w-0 flex-1 font-semibold text-slate-900">{faq.question}</h3>
+                    <button
+                      type="button"
+                      onClick={() => toggleFaqAnswer(faq.id)}
+                      aria-expanded={expandedFaqIds.has(faq.id)}
+                      aria-controls={`faq-answer-${faq.id}`}
+                      className="shrink-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    >
+                      {expandedFaqIds.has(faq.id) ? "Hide answer" : "Show answer"}
+                    </button>
+                  </div>
+                  <div id={`faq-answer-${faq.id}`} hidden={!expandedFaqIds.has(faq.id)}>
+                    <p className="mt-2 whitespace-pre-wrap text-sm text-slate-600">{faq.answer || "No answer yet."}</p>
+                  </div>
                   {!!faq.keywords.length && <p className="mt-2 text-xs text-slate-400">Keywords: {faq.keywords.join(", ")}</p>}
                 </div>
                 {faq.canEdit && (
-                  <button type="button" className={secondaryButtonClass} onClick={() => editFaq(faq)}><MdOutlineEdit className="h-4 w-4" /> Edit</button>
+                  <div className="flex shrink-0 gap-2">
+                    <button type="button" className={secondaryButtonClass} onClick={() => editFaq(faq)} disabled={deletingFaq !== null}><MdOutlineEdit className="h-4 w-4" /> Edit</button>
+                    <button
+                      type="button"
+                      className="inline-flex items-center justify-center gap-2 rounded-lg border border-red-200 bg-white px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                      onClick={() => void deleteFaq(faq)}
+                      disabled={deletingFaq !== null}
+                      aria-label={`Delete FAQ: ${faq.question}`}
+                    >
+                      <MdOutlineDelete className="h-4 w-4" />
+                      {deletingFaq === faq.id ? "Deleting..." : "Delete"}
+                    </button>
+                  </div>
                 )}
               </div>
             </article>
           ))}
-          {!faqs.length && <EmptyState text="No FAQs yet. Add a category, then create the first FAQ." />}
+          {!faqs.length ? (
+            <EmptyState text="No FAQs yet. Add a category, then create the first FAQ." />
+          ) : !filteredFaqs.length ? (
+            <EmptyState text={`No ${faqStatusFilter} FAQs found.`} />
+          ) : null}
         </div>
+        {totalFaqPages > 1 && (
+          <nav
+            aria-label="FAQ pagination"
+            className="flex flex-col items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 sm:flex-row"
+          >
+            <p className="text-sm text-slate-500">
+              Showing {(currentFaqPage - 1) * FAQS_PER_PAGE + 1}-
+              {Math.min(currentFaqPage * FAQS_PER_PAGE, filteredFaqs.length)} of {filteredFaqs.length} FAQs
+            </p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setFaqPage(Math.max(1, currentFaqPage - 1))}
+                disabled={currentFaqPage === 1}
+                className={secondaryButtonClass}
+              >
+                Previous
+              </button>
+              <span className="px-2 text-sm text-slate-600" aria-live="polite">
+                Page {currentFaqPage} of {totalFaqPages}
+              </span>
+              <button
+                type="button"
+                onClick={() => setFaqPage(Math.min(totalFaqPages, currentFaqPage + 1))}
+                disabled={currentFaqPage === totalFaqPages}
+                className={secondaryButtonClass}
+              >
+                Next
+              </button>
+            </div>
+          </nav>
+        )}
       </section>
 
       <aside className="space-y-5">

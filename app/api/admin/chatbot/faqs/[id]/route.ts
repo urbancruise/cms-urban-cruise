@@ -117,6 +117,78 @@ export async function PUT(
   }
 }
 
+export async function DELETE(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const connection = await pool.getConnection();
+  try {
+    const rl = rateLimit(request, { windowMs: 60_000, max: 30 });
+    if (!rl.ok) return rl.response!;
+    const actor = await requirePermission(request, ["chatbot.manage"]);
+    const faqId = getChatbotId((await params).id);
+    if (!faqId) return NextResponse.json({ error: "Invalid FAQ ID." }, { status: 400 });
+    const locationScope = await getChatbotLocationScope(actor);
+
+    await connection.beginTransaction();
+    try {
+      const [faqRows] = await connection.query<Array<RowDataPacket & {
+        id: number;
+        location_slug: string;
+        question: string;
+        status: "draft" | "published" | "archived";
+      }>>(
+        "SELECT id, location_slug, question, status FROM chatbot_faqs WHERE id = ? FOR UPDATE",
+        [faqId],
+      );
+      const faq = faqRows[0];
+      if (!faq) {
+        await connection.rollback();
+        return NextResponse.json({ error: "FAQ not found." }, { status: 404 });
+      }
+
+      const [locationRows] = await connection.query<Array<RowDataPacket & { location_slug: string }>>(
+        "SELECT location_slug FROM chatbot_faq_locations WHERE faq_id = ? FOR UPDATE",
+        [faqId],
+      );
+      const locationSlugs = locationRows.length
+        ? locationRows.map((row) => row.location_slug)
+        : [faq.location_slug];
+      if (!locationSlugs.every((slug) => canAccessChatbotLocation(locationScope, slug))) {
+        await connection.rollback();
+        return NextResponse.json({ error: "You can only manage FAQs for your assigned city." }, { status: 403 });
+      }
+
+      const [result] = await connection.query<ResultSetHeader>(
+        "DELETE FROM chatbot_faqs WHERE id = ?",
+        [faqId],
+      );
+      if (!result.affectedRows) {
+        await connection.rollback();
+        return NextResponse.json({ error: "FAQ not found." }, { status: 404 });
+      }
+      await connection.commit();
+      await logActivity({
+        actor: { userId: actor.userId, userName: getChatbotActorName(actor) },
+        action: "delete",
+        entityType: "chatbot_faq",
+        entityId: faqId,
+        entityName: faq.question,
+        changes: { status: faq.status, locationSlugs },
+        request,
+      });
+      return NextResponse.json({ success: true });
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    }
+  } catch (error) {
+    return respondError(error, "admin/chatbot/faqs delete");
+  } finally {
+    connection.release();
+  }
+}
+
 async function replaceLocations(
   connection: import("mysql2/promise").PoolConnection,
   faqId: number,
