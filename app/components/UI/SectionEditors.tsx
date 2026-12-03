@@ -14,6 +14,8 @@ export const inputCls =
 // ============================================================
 // Local item shapes — used to strongly type RichList<T>
 // ============================================================
+type VehicleBudgetBadgeColor = "green" | "yellow" | "pink" | "lightpink";
+
 interface ImageItemShape {
   url: string;
   publicId: string;
@@ -867,7 +869,7 @@ export function FormEditor({
           description: string;
           icon: string;
           iconAlt?: string;
-          color: "green" | "orange";
+          color: VehicleBudgetBadgeColor;
         }>
           label="Categories"
           items={value.categories || []}
@@ -899,13 +901,15 @@ export function FormEditor({
                     onChange={(e) =>
                       update({
                         ...item,
-                        color: e.target.value as "green" | "orange",
+                        color: e.target.value as VehicleBudgetBadgeColor,
                       })
                     }
                     className={inputCls}
                   >
                     <option value="green">Green</option>
-                    <option value="orange">Orange</option>
+                    <option value="yellow">Yellow</option>
+                    <option value="pink">Pink</option>
+                    <option value="lightpink">Light Pink</option>
                   </select>
                 </Field>
               </div>
