@@ -6,6 +6,8 @@ import { logActivity } from "@/lib/activity";
 import { rateLimit } from "@/lib/rate-limit";
 import { parseBody, CityCreateSchema } from "@/lib/validators";
 import { revalidateWebsite } from "@/lib/revalidate";
+import { WEBSITE_PAGE_PERMISSION_KEYS } from "@/lib/website-page-permissions";
+import type { RowDataPacket } from "mysql2/promise";
 
 // ============================================
 // Auth helpers
@@ -42,9 +44,6 @@ async function requireCityReadAccess(request: NextRequest) {
   )) as any;
 
   const userRoles = rows as any[];
-  if (userRoles.length === 0) {
-    throw { status: 403, message: "Access denied." };
-  }
 
   const permissionSet = new Set<string>();
   userRoles.forEach((r) => {
@@ -66,10 +65,24 @@ async function requireCityReadAccess(request: NextRequest) {
     "urbancruisewebsite.view",
     "urbancruise.home.view",
     "urbancruise.vehicles.view",
+    ...WEBSITE_PAGE_PERMISSION_KEYS,
   ];
 
-  if (!allowed.some((p) => permissionSet.has(p))) {
-    throw { status: 403, message: "Access denied." };
+  if (!allowed.some((permission) => permissionSet.has(permission))) {
+    const placeholders = WEBSITE_PAGE_PERMISSION_KEYS.map(() => "?").join(", ");
+    const [cityPermissions] = await pool.query<RowDataPacket[]>(
+      `SELECT 1 AS allowed
+       FROM user_cities uc
+       JOIN user_city_permissions ucp
+         ON ucp.user_id = uc.user_id AND ucp.city_id = uc.city_id
+       WHERE uc.user_id = ?
+         AND ucp.permission_key IN (${placeholders})
+       LIMIT 1`,
+      [decoded.userId, ...WEBSITE_PAGE_PERMISSION_KEYS]
+    );
+    if (cityPermissions.length === 0) {
+      throw { status: 403, message: "Access denied." };
+    }
   }
 
   return decoded;

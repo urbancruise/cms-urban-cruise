@@ -125,6 +125,86 @@ website's server-only `CMS_API_URL` and `CMS_API_KEY` to connect it to this CMS.
 The CMS sitemap and `robots.txt` routes use the SEO records and saved robots
 directives from the database.
 
+## About Us page API
+
+For an existing database, run [`migrations/20261203_seed_global_city.sql`](./migrations/20261203_seed_global_city.sql)
+to ensure the active `Global` city exists before publishing global page content.
+Run [`migrations/20261203_create_website_about_content.sql`](./migrations/20261203_create_website_about_content.sql)
+on an existing CMS database. Content can then be edited under **Urban Cruise Website → About Us**;
+the role needs the `urbancruise.about.view` permission. Save as **Published** for the public website
+to display the changes. Content is stored per CMS city, including the `Global` city for
+`/about-urban-cruise`.
+
+The public endpoint is `GET /api/public/about?city=delhi` (replace `delhi` with the CMS city slug)
+and requires the server-side CMS API key in the `x-api-key` header. The JSON `content` object has
+these top-level sections: `hero`, `about`, `story`, `officesTeam`, `partners`, and `network`.
+Their fields correspond to the About page components in the website. The website fetches this API
+server-side using `CMS_API_URL` and `CMS_API_KEY`; keep the API key out of browser code. The
+authenticated CMS endpoint supports `GET /api/admin/website/about?city_id=<id>` and
+`PUT /api/admin/website/about` with `{ "cityId": <id>, "content": {}, "status": "published" }`.
+
+## Testimonials page API
+
+Run [`migrations/20261203_create_website_testimonials_content.sql`](./migrations/20261203_create_website_testimonials_content.sql)
+on an existing CMS database. Content can then be edited from the **Testimonials Page** card on **Urban Cruise Website → About Us**;
+the role needs the `urbancruise.testimonials.view` permission. Save as **Published** for the public
+website to display the changes. Content is stored per CMS city, including `Global` for `/testimonials`.
+
+The public endpoint is `GET /api/public/testimonials?city=delhi` and requires the server-side CMS API
+key in the `x-api-key` header. Its `content` object has four top-level sections: `hero`,
+`testimonials`, `partners`, and `network`, corresponding to the Testimonials page's Hero,
+TestimonialsSection, OurTrustedPartner, and DelhiVehicleRentalServiceInIndia components. Review
+cards are stored in `testimonials.items`. The authenticated CMS endpoints are
+`GET /api/admin/website/testimonials?city_id=<id>` and `PUT /api/admin/website/testimonials` with
+`{ "cityId": <id>, "content": {}, "status": "published" }`.
+
+## Partner page API
+
+Run [`migrations/20261203_create_website_partner_content.sql`](./migrations/20261203_create_website_partner_content.sql)
+on an existing CMS database. Content can be edited from the **Partner Program Page** card on
+**Urban Cruise Website → About Us**; the role needs the `urbancruise.partner.view` permission.
+Save as **Published** to display the changes on the website. Content is stored per CMS city,
+including **Global** for `/partner-program`.
+
+The public endpoint is `GET /api/public/partner?city=delhi` and requires the server-side CMS API
+key in the `x-api-key` header. The `content` object has six sections: `hero`, `about`,
+`partnershipProgram`, `partnershipProgramContact`, `partners`, and `network`, corresponding to
+Hero, About, PartnershipProgram, PartnershipProgramContact, OurTrustedPartner, and
+VehicleRentalServiceInIndia. The authenticated CMS endpoints are
+`GET /api/admin/website/partner?city_id=<id>` and `PUT /api/admin/website/partner` with
+`{ "cityId": <id>, "content": {}, "status": "published" }`.
+
+## Contact Us page API
+
+Run [`migrations/20261203_create_website_contact_content.sql`](./migrations/20261203_create_website_contact_content.sql)
+on an existing CMS database. Content can be edited from the **Contact Us Page** card on
+**Urban Cruise Website → About Us**; the role needs the `urbancruise.contact.view` permission.
+Save as **Published** to display the changes on the website. Content is stored per CMS city,
+including **Global** for `/contact-urban-cruise`.
+
+The public endpoint is `GET /api/public/contact?city=delhi` and requires the server-side CMS API
+key in the `x-api-key` header. The `content` object has four sections: `hero`, `contactForm`,
+`partners`, and `network`, corresponding to Hero, ContactForm, OurTrustedPartner, and
+VehicleRentalServiceInIndia. Contact numbers, email addresses, and office locations are managed
+inside `contactForm`. The authenticated CMS endpoints are
+`GET /api/admin/website/contact?city_id=<id>` and `PUT /api/admin/website/contact` with
+`{ "cityId": <id>, "content": {}, "status": "published" }`.
+
+## Contact inquiries inbox
+
+Run [`migrations/20261203_create_website_contact_inquiries.sql`](./migrations/20261203_create_website_contact_inquiries.sql)
+on an existing database. The Urban Cruise website posts contact form submissions to
+`POST /api/contact`, which forwards the name, phone, email, selected location, source, message,
+and submitting page path to the CMS using the server-side API key. Submissions appear under
+**Urban Cruise Website → Contact Inquiries**. Grant the separate
+`urbancruise.contactinquiries.view` permission for the user's assigned city; this permission
+does not grant access to edit Contact Us page content. The CMS must have the active city for the
+submitting page, including **Global** for `/contact-urban-cruise`. The public CMS endpoint is
+`POST /api/public/contact-inquiries`; the protected admin list is
+`GET /api/admin/website/contact-inquiries?city_id=<id>`. Apply
+[`migrations/20261203_seed_global_city.sql`](./migrations/20261203_seed_global_city.sql) on an
+existing database if the active **Global** city has not already been added.
+
 ## Website cache revalidation
 
 After a successful CMS website-content change, the CMS calls the website's

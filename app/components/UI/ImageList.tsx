@@ -158,7 +158,7 @@ export default function ImageList({
               className="relative group rounded-lg overflow-hidden border border-slate-200 bg-slate-50"
             >
               <div className="relative w-full" style={{ aspectRatio: aspect }}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
+                { }
                 <img
                   src={item.url}
                   alt={item.alt || `Image ${i + 1}`}

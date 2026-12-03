@@ -109,7 +109,7 @@ export default function SeoSocialPage() {
           </p>
           {ogImage && (
             <div className="mt-3 border border-slate-200 rounded-lg overflow-hidden bg-slate-50">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
+              { }
               <img src={ogImage} alt="OG Preview" className="w-full max-w-md" />
             </div>
           )}
@@ -151,7 +151,7 @@ export default function SeoSocialPage() {
           <div className="border border-slate-200 rounded-lg overflow-hidden max-w-lg">
             {ogImage && (
               <div className="aspect-[1.91/1] bg-slate-100">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
+                { }
                 <img src={ogImage} alt="preview" className="w-full h-full object-cover" />
               </div>
             )}

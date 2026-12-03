@@ -561,7 +561,7 @@ export default function WebsiteVehiclesPage() {
                   >
                     {v?.meta?.image && (
                       <div className="relative w-full aspect-[16/9] rounded-lg overflow-hidden bg-slate-100 mb-3">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        { }
                         <img
                           src={v.meta.image}
                           alt={label}
@@ -1132,7 +1132,7 @@ function VisualPreview({
     <div className="space-y-6">
       {meta?.image && (
         <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
+          { }
           <img
             src={meta.image}
             alt={meta.title || "preview"}
@@ -1250,7 +1250,7 @@ function PreviewValue({ value }: { value: any }) {
   if (typeof value === "string") {
     if (/^https?:\/\/.+\.(jpg|jpeg|png|webp|gif|avif)$/i.test(value)) {
       return (
-        // eslint-disable-next-line @next/next/no-img-element
+
         <img
           src={value}
           alt="preview"

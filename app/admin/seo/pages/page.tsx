@@ -672,7 +672,7 @@ export default function SeoPagesPage() {
                       <td className="px-4 py-3.5">
                         <div className="flex flex-col items-center gap-1.5">
                           {page.favicon_url ? (
-                            // eslint-disable-next-line @next/next/no-img-element
+
                             <img
                               src={page.favicon_url}
                               alt=""
@@ -683,7 +683,7 @@ export default function SeoPagesPage() {
                           )}
                           {page.feature_image && (
                             <div className="w-9 h-6 rounded overflow-hidden bg-slate-100 border border-slate-200">
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              { }
                               <img
                                 src={page.feature_image}
                                 alt=""
@@ -834,7 +834,7 @@ function GoogleSerpPreview({
     <div className="rounded-lg border border-slate-200 bg-white p-4">
       <div className="flex items-center gap-2 mb-1.5">
         {favicon ? (
-          // eslint-disable-next-line @next/next/no-img-element
+
           <img src={favicon} alt="" className="w-4 h-4 rounded-full object-contain" />
         ) : (
           <div className="w-4 h-4 rounded-full bg-slate-200" />
@@ -867,7 +867,7 @@ function SocialCardPreview({
     <div className="rounded-lg border border-slate-200 bg-white overflow-hidden max-w-sm">
       <div className="aspect-[1.91/1] bg-slate-100">
         {image ? (
-          // eslint-disable-next-line @next/next/no-img-element
+
           <img src={image} alt="" className="w-full h-full object-cover" />
         ) : (
           <div className="w-full h-full flex items-center justify-center text-xs text-slate-400">
@@ -1585,7 +1585,7 @@ function SeoPageModal({
                 <div className="flex items-start gap-3">
                   <div className="w-11 h-11 shrink-0 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center overflow-hidden">
                     {formData.favicon_url ? (
-                      // eslint-disable-next-line @next/next/no-img-element
+
                       <img
                         src={formData.favicon_url}
                         alt="Favicon preview"

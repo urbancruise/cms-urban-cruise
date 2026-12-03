@@ -69,7 +69,7 @@ async function requireCityReadAccess(request: NextRequest) {
     "urbancruise.vehicles.view",
   ];
 
-  if (!allowed.some((p) => permissionSet.has(p))) {
+  if (!allowed.some((permission) => permissionSet.has(permission))) {
     throw { status: 403, message: "Access denied." };
   }
 

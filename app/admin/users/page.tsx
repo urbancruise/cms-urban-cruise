@@ -715,7 +715,7 @@ export default function UsersManagementPage() {
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div className="flex items-center gap-3">
                         {user.avatar_url ? (
-                          // eslint-disable-next-line @next/next/no-img-element
+
                           <img
                             src={user.avatar_url}
                             alt={user.full_name || user.username}
@@ -948,7 +948,7 @@ export default function UsersManagementPage() {
             <div className="p-6">
               <div className="flex items-center gap-4 mb-6">
                 {selectedUser.avatar_url ? (
-                  // eslint-disable-next-line @next/next/no-img-element
+
                   <img
                     src={selectedUser.avatar_url}
                     alt={selectedUser.full_name || selectedUser.username}

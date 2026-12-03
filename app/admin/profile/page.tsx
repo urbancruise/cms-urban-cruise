@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Image from "next/image";
 import { useAuth } from "@/app/context/AuthContext";
 import { ProfileSkeleton } from "@/app/components/UI/PageSkeletons";
 import { api } from "@/lib/api";
@@ -23,6 +24,7 @@ export default function ProfilePage() {
     username: user?.username || "",
   });
   const [loading, setLoading] = useState(false);
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
   const [message, setMessage] = useState<{
     type: "success" | "error";
     text: string;
@@ -82,8 +84,23 @@ export default function ProfilePage() {
         <div className="relative h-32 bg-gradient-to-r from-teal-500 to-teal-600">
           <div className="absolute -bottom-12 left-8">
             <div className="w-24 h-24 bg-white rounded-full p-1 shadow-lg">
-              <div className="w-full h-full bg-gradient-to-br from-teal-500 to-teal-600 rounded-full flex items-center justify-center text-white text-3xl font-bold">
-                {(user.full_name || user.username || "U").charAt(0).toUpperCase()}
+              <div className="relative w-full h-full overflow-hidden rounded-full">
+                {user.avatar_url && failedAvatarUrl !== user.avatar_url ? (
+                  <Image
+                    src={user.avatar_url}
+                    alt={`${user.full_name || user.username}'s profile photo`}
+                    fill
+                    sizes="96px"
+                    loading="eager"
+                    unoptimized
+                    className="object-cover"
+                    onError={() => setFailedAvatarUrl(user.avatar_url)}
+                  />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-teal-500 to-teal-600 text-3xl font-bold text-white">
+                    {(user.full_name || user.username || "U").charAt(0).toUpperCase()}
+                  </div>
+                )}
               </div>
             </div>
           </div>

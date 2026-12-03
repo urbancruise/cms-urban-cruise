@@ -125,7 +125,7 @@ export default function AvatarUpload({
           }`}
         >
           {value ? (
-            // eslint-disable-next-line @next/next/no-img-element
+
             <img src={value} alt="Avatar" className="w-full h-full object-cover" />
           ) : (
             <div className="w-full h-full bg-gradient-to-br from-teal-500 to-teal-600 flex items-center justify-center text-white text-3xl font-bold">

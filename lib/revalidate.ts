@@ -8,7 +8,14 @@ interface RevalidatePayload {
   paths?: string[];
 }
 
-const WEBSITE_CONTENT_TAGS = ["cities", "home", "vehicles", "seo", "sitemap"];
+const WEBSITE_CONTENT_TAGS = [
+  "cities",
+  "home",
+  "about",
+  "vehicles",
+  "seo",
+  "sitemap",
+];
 const WEBSITE_CONTENT_PATHS = ["/", "/blog", "/sitemap.xml"];
 
 export function getWebsiteBlogRevalidationPaths(

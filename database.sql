@@ -530,6 +530,16 @@ VALUES
 ON DUPLICATE KEY UPDATE
     name = VALUES(name);
 
+UPDATE cities
+SET is_active = 1
+WHERE name = 'Global';
+
+INSERT INTO cities (name, state, country, code, is_active)
+SELECT 'Global', 'Global', 'India', 'GLOBAL', 1
+WHERE NOT EXISTS (
+    SELECT 1 FROM cities WHERE name = 'Global'
+);
+
 
 -- ============================================================
 -- 15. CONNECT EXISTING USER ROLE
@@ -973,6 +983,68 @@ CREATE TABLE IF NOT EXISTS quick_call_requests (
     INDEX idx_quick_call_requests_created (created_at),
     INDEX idx_quick_call_requests_phone (phone_number),
     INDEX idx_quick_call_requests_city (city)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS website_contact_inquiries (
+    id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    city_id INT NOT NULL,
+    name VARCHAR(120) NOT NULL,
+    phone_number VARCHAR(20) NOT NULL,
+    email VARCHAR(254) NOT NULL,
+    location VARCHAR(100) NOT NULL,
+    source VARCHAR(100) NOT NULL,
+    message TEXT NOT NULL,
+    page_path VARCHAR(512) NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_website_contact_inquiries_city_created (city_id, created_at),
+    INDEX idx_website_contact_inquiries_phone (phone_number),
+    INDEX idx_website_contact_inquiries_email (email),
+    CONSTRAINT fk_website_contact_inquiries_city
+        FOREIGN KEY (city_id) REFERENCES cities(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS website_about_content (
+    city_id INT NOT NULL PRIMARY KEY,
+    content JSON NOT NULL,
+    status ENUM('draft', 'published', 'archived') NOT NULL DEFAULT 'draft',
+    updated_by INT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+        ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_website_about_content_city
+        FOREIGN KEY (city_id) REFERENCES cities(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS website_testimonials_content (
+    city_id INT NOT NULL PRIMARY KEY,
+    content JSON NOT NULL,
+    status ENUM('draft', 'published', 'archived') NOT NULL DEFAULT 'draft',
+    updated_by INT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+        ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_website_testimonials_content_city
+        FOREIGN KEY (city_id) REFERENCES cities(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS website_partner_content (
+    city_id INT NOT NULL PRIMARY KEY,
+    content JSON NOT NULL,
+    status ENUM('draft', 'published', 'archived') NOT NULL DEFAULT 'draft',
+    updated_by INT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+        ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_website_partner_content_city
+        FOREIGN KEY (city_id) REFERENCES cities(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS website_contact_content (
+    city_id INT NOT NULL PRIMARY KEY,
+    content JSON NOT NULL,
+    status ENUM('draft', 'published', 'archived') NOT NULL DEFAULT 'draft',
+    updated_by INT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+        ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_website_contact_content_city
+        FOREIGN KEY (city_id) REFERENCES cities(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS website_blogs (

@@ -1,0 +1,14 @@
+export const WEBSITE_PAGE_PERMISSIONS = {
+  about: "urbancruise.about.view",
+  testimonials: "urbancruise.testimonials.view",
+  partner: "urbancruise.partner.view",
+  contact: "urbancruise.contact.view",
+} as const;
+
+export const WEBSITE_CONTACT_INQUIRIES_PERMISSION =
+  "urbancruise.contactinquiries.view";
+
+export const WEBSITE_PAGE_PERMISSION_KEYS = [
+  ...Object.values(WEBSITE_PAGE_PERMISSIONS),
+  WEBSITE_CONTACT_INQUIRIES_PERMISSION,
+];

@@ -1,5 +1,9 @@
 import type { ComponentType } from "react";
 import {
+  WEBSITE_CONTACT_INQUIRIES_PERMISSION,
+  WEBSITE_PAGE_PERMISSIONS,
+} from "@/lib/website-page-permissions";
+import {
   MdOutlineDashboard,
   MdOutlineBarChart,
   MdOutlineGroup,
@@ -104,6 +108,31 @@ export const WEBSITE_PERMISSION_TREE: PermissionGroup[] = [
             permKey: "urbancruise.home.downloadapp.view",
           },
         ],
+      },
+      {
+        key: WEBSITE_PAGE_PERMISSIONS.about,
+        label: "About Us",
+        permKey: WEBSITE_PAGE_PERMISSIONS.about,
+      },
+      {
+        key: WEBSITE_PAGE_PERMISSIONS.testimonials,
+        label: "Testimonials",
+        permKey: WEBSITE_PAGE_PERMISSIONS.testimonials,
+      },
+      {
+        key: WEBSITE_PAGE_PERMISSIONS.partner,
+        label: "Partner Program",
+        permKey: WEBSITE_PAGE_PERMISSIONS.partner,
+      },
+      {
+        key: WEBSITE_PAGE_PERMISSIONS.contact,
+        label: "Contact Us",
+        permKey: WEBSITE_PAGE_PERMISSIONS.contact,
+      },
+      {
+        key: WEBSITE_CONTACT_INQUIRIES_PERMISSION,
+        label: "Contact Inquiries",
+        permKey: WEBSITE_CONTACT_INQUIRIES_PERMISSION,
       },
       {
         key: "urbancruise.vehicles.view",

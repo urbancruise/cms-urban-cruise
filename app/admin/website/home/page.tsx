@@ -692,7 +692,7 @@ function PreviewValue({ value }: { value: any }) {
   if (typeof value === "string") {
     if (/^https?:\/\/.+\.(jpg|jpeg|png|webp|gif|avif)$/i.test(value)) {
       return (
-        // eslint-disable-next-line @next/next/no-img-element
+
         <img
           src={value}
           alt="preview"

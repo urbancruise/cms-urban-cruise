@@ -189,7 +189,7 @@ export default function CitiesPage() {
                   {/* City image thumbnail */}
                   {city.image_url ? (
                     <div className="relative w-12 h-12 rounded-lg border border-teal-200 bg-teal-50 overflow-hidden flex-shrink-0">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      { }
                       <img
                         src={city.image_url}
                         alt={city.name}

@@ -321,7 +321,7 @@ export default function Header({ toggleSidebar, isSidebarOpen }: HeaderProps) {
             >
               {/* ✅ Avatar in header button */}
               {avatarUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
+
                 <img
                   src={avatarUrl}
                   alt={displayName}
@@ -353,7 +353,7 @@ export default function Header({ toggleSidebar, isSidebarOpen }: HeaderProps) {
                     <div className="flex items-center gap-3">
                       {/* ✅ Avatar in dropdown */}
                       {avatarUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element
+
                         <img
                           src={avatarUrl}
                           alt={displayName}

@@ -116,6 +116,12 @@ const menuItems: MenuItem[] = [
         perm: "urbancruise.home.view",
       },
       {
+        icon: MdOutlineArticle,
+        label: "About Us",
+        href: "/admin/website/about",
+        perm: "urbancruise.about.view",
+      },
+      {
         icon: MdOutlineDirectionsCar,
         label: "Website Vehicles",
         href: "/admin/website/vehicles",
@@ -138,6 +144,12 @@ const menuItems: MenuItem[] = [
         label: "Get a Quick Call",
         href: "/admin/website/quick-calls",
         perm: "urbancruise.quickcalls.view",
+      },
+      {
+        icon: MdOutlineContactSupport,
+        label: "Contact Inquiries",
+        href: "/admin/website/contact-inquiries",
+        perm: "urbancruise.contactinquiries.view",
       },
       {
         icon: MdOutlineArticle,
@@ -238,14 +250,19 @@ const filterMenuTree = (
 ): MenuItem[] => {
   return items
     .map((item) => {
-      if (item.perm && !hasPermission(item.perm)) return null;
       if (item.children?.length) {
         const filteredChildren = filterMenuTree(item.children, hasPermission);
-        if (item.perm) return { ...item, children: filteredChildren };
+        const hasItemPermission = !item.perm || hasPermission(item.perm);
+        if (!hasItemPermission && filteredChildren.length === 0) {
+          return null;
+        }
+        if (item.perm && hasItemPermission) {
+          return { ...item, children: filteredChildren };
+        }
         if (filteredChildren.length === 0) return null;
         return { ...item, children: filteredChildren };
       }
-      return item;
+      return !item.perm || hasPermission(item.perm) ? item : null;
     })
     .filter((item): item is MenuItem => item !== null);
 };
@@ -253,7 +270,7 @@ const filterMenuTree = (
 export default function Sidebar({ onClose }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, logout, hasPermission } = useAuth();
+  const { user, logout, hasPermission, hasCityPermission } = useAuth();
 
   const [dropdownOverrides, setDropdownOverrides] = useState<Record<string, boolean>>({});
 
@@ -269,8 +286,14 @@ export default function Sidebar({ onClose }: SidebarProps) {
   };
 
   const visibleItems = useMemo(
-    () => filterMenuTree(menuItems, hasPermission),
-    [hasPermission]
+    () =>
+      filterMenuTree(menuItems, (permission) => {
+        if (hasPermission(permission)) return true;
+        return (user?.cities ?? []).some((city) =>
+          hasCityPermission(permission, city.id)
+        );
+      }),
+    [hasPermission, hasCityPermission, user?.cities]
   );
 
   const getInitials = (name: string): string => {
@@ -488,7 +511,7 @@ export default function Sidebar({ onClose }: SidebarProps) {
       <div className="p-3 border-t border-slate-200 flex-shrink-0">
         <div className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-slate-50 transition-colors group">
           {user?.avatar_url ? (
-            // eslint-disable-next-line @next/next/no-img-element
+
             <img
               src={user.avatar_url}
               alt={displayName}
