@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import {
   WEBSITE_CONTACT_INQUIRIES_PERMISSION,
+  WEBSITE_FAQS_PERMISSION,
   WEBSITE_PAGE_PERMISSIONS,
 } from "@/lib/website-page-permissions";
 import {
@@ -113,6 +114,11 @@ export const WEBSITE_PERMISSION_TREE: PermissionGroup[] = [
         key: WEBSITE_PAGE_PERMISSIONS.about,
         label: "About Us",
         permKey: WEBSITE_PAGE_PERMISSIONS.about,
+      },
+      {
+        key: WEBSITE_FAQS_PERMISSION,
+        label: "FAQs",
+        permKey: WEBSITE_FAQS_PERMISSION,
       },
       {
         key: WEBSITE_PAGE_PERMISSIONS.testimonials,

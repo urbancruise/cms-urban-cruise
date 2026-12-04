@@ -122,6 +122,12 @@ const menuItems: MenuItem[] = [
         perm: "urbancruise.about.view",
       },
       {
+        icon: MdOutlineArticle,
+        label: "FAQs",
+        href: "/admin/website/faqs",
+        perm: "urbancruise.faqs.view",
+      },
+      {
         icon: MdOutlineDirectionsCar,
         label: "Website Vehicles",
         href: "/admin/website/vehicles",

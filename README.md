@@ -158,6 +158,20 @@ cards are stored in `testimonials.items`. The authenticated CMS endpoints are
 `GET /api/admin/website/testimonials?city_id=<id>` and `PUT /api/admin/website/testimonials` with
 `{ "cityId": <id>, "content": {}, "status": "published" }`.
 
+## FAQs page API
+
+Run [`migrations/20261204_create_website_faqs_content.sql`](./migrations/20261204_create_website_faqs_content.sql)
+on an existing CMS database. Content can be edited per city under **Urban Cruise Website → FAQs**;
+the role needs the `urbancruise.faqs.view` permission. Save as **Published** for the public website
+to display the changes. Content is stored per CMS city, including **Global** for `/faqs`.
+
+The public endpoint is `GET /api/public/faqs?city=delhi` and requires the server-side CMS API key
+in the `x-api-key` header. The `content` object has four sections: `hero`, `faqs`, `partners`, and
+`network`, corresponding to Hero, the FAQ categories and questions, OurTrustedPartner, and
+VehicleRentalServiceInIndia. The authenticated CMS endpoints are
+`GET /api/admin/website/faqs?city_id=<id>` and `PUT /api/admin/website/faqs` with
+`{ "cityId": <id>, "content": { "faqs": { "categories": [], "items": [] } }, "status": "published" }`.
+
 ## Partner page API
 
 Run [`migrations/20261203_create_website_partner_content.sql`](./migrations/20261203_create_website_partner_content.sql)

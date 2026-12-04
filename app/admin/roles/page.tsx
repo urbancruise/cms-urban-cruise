@@ -187,6 +187,11 @@ const PERMISSION_TREE: PermissionGroup[] = [
         ],
       },
       {
+        key: "urbancruise.faqs.view",
+        label: "FAQs",
+        permKey: "urbancruise.faqs.view",
+      },
+      {
         key: "urbancruise.vehicles.view",
         label: "Website Vehicles",
         icon: MdOutlineDirectionsCar,

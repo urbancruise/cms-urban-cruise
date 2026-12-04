@@ -5,6 +5,8 @@ export const WEBSITE_PAGE_PERMISSIONS = {
   contact: "urbancruise.contact.view",
 } as const;
 
+export const WEBSITE_FAQS_PERMISSION = "urbancruise.faqs.view";
+
 export const WEBSITE_CONTACT_INQUIRIES_PERMISSION =
   "urbancruise.contactinquiries.view";
 
