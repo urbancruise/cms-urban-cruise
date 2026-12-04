@@ -34,7 +34,8 @@ function isPublicWebsiteMutation(pathname: string): boolean {
   return (
     pathname === "/api/public/quotes" ||
     /^\/api\/public\/quotes\/\d+$/.test(pathname) ||
-    pathname === "/api/public/quick-calls"
+    pathname === "/api/public/quick-calls" ||
+    pathname === "/api/public/contact-inquiries"
   );
 }
 
