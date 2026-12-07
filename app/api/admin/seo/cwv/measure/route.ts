@@ -1,10 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
+import type { RowDataPacket } from "mysql2/promise";
 import pool from "@/lib/db";
 import { env } from "@/lib/env";
 import { requireSeoAccess } from "@/lib/auth-guard";
 import { respondError } from "@/lib/api-error";
 import { HttpError } from "@/lib/http-error";
 import { rateLimit } from "@/lib/rate-limit";
+
+interface SettingRow extends RowDataPacket {
+  setting_value: string;
+}
+
+interface PagePathRow extends RowDataPacket {
+  page_path: string;
+}
 
 type PsiMetric = {
   percentile?: number;
@@ -112,22 +121,19 @@ export async function POST(request: NextRequest) {
     if (!rl.ok) return rl.response;
 
     await requireSeoAccess(request);
-    const [siteUrlRows] = (await pool.query(
+    const [siteUrlRows] = await pool.query<SettingRow[]>(
       `SELECT setting_value FROM seo_settings
        WHERE setting_key = 'site_url'
        LIMIT 1`
-    )) as any;
-    const configuredSiteUrl = (siteUrlRows as Array<{ setting_value: string }>)[0]
-      ?.setting_value
-      ?.trim();
+    );
+    const configuredSiteUrl = siteUrlRows[0]?.setting_value?.trim();
     const origin = new URL(configuredSiteUrl || env.WEBSITE_ORIGIN);
-    const [pageRows] = (await pool.query(
+    const [pages] = await pool.query<PagePathRow[]>(
       `SELECT page_path FROM seo_pages
        WHERE is_indexable = 1
        ORDER BY updated_at DESC
        LIMIT 5`
-    )) as any;
-    const pages = pageRows as Array<{ page_path: string }>;
+    );
     if (pages.length === 0) {
       throw new HttpError(400, "Add an indexable page before measuring Core Web Vitals.");
     }

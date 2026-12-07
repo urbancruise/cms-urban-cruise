@@ -4,6 +4,7 @@
 // DELETE /api/admin/seo/pages/[id]  — delete page
 // ============================================================
 import { NextRequest, NextResponse } from "next/server";
+import type { RowDataPacket } from "mysql2/promise";
 import pool from "@/lib/db";
 import { logActivity } from "@/lib/activity";
 import { rateLimit } from "@/lib/rate-limit";
@@ -11,6 +12,48 @@ import { requireSeoAccess } from "@/lib/auth-guard";
 import { respondError } from "@/lib/api-error";
 import { revalidateWebsite } from "@/lib/revalidate";
 import { calculateSeoScore } from "@/lib/seo-score";
+
+interface SeoPageRow extends RowDataPacket {
+  id: number;
+  city_id: number | null;
+  city_name?: string | null;
+  page_path: string;
+  slug: string | null;
+  page_type: string;
+  page_title: string | null;
+  favicon_url: string | null;
+  meta_title: string | null;
+  meta_description: string | null;
+  focus_keyword: string | null;
+  meta_keywords: string | null;
+  secondary_keywords: string | string[] | null;
+  canonical_url: string | null;
+  robots_meta: string | null;
+  is_indexable: number | boolean;
+  og_title: string | null;
+  og_description: string | null;
+  og_image: string | null;
+  og_url: string | null;
+  og_type: string | null;
+  feature_image: string | null;
+  feature_image_public_id: string | null;
+  twitter_card: string | null;
+  twitter_domain: string | null;
+  twitter_url: string | null;
+  twitter_image: string | null;
+  twitter_title: string | null;
+  twitter_description: string | null;
+  schema_json: unknown;
+  content_json: unknown;
+  word_count: number | null;
+  readability_score: number | null;
+  seo_score?: number;
+  updated_at?: string | Date;
+}
+
+interface PagePathRow extends RowDataPacket {
+  page_path: string;
+}
 
 // ============================================================
 // GET single page
@@ -26,16 +69,16 @@ export async function GET(
     await requireSeoAccess(request);
     const { id } = await params;
 
-    const [rows] = (await pool.query(
+    const [rows] = await pool.query<SeoPageRow[]>(
       `SELECT sp.*, c.name AS city_name
        FROM seo_pages sp
        LEFT JOIN cities c ON c.id = sp.city_id
        WHERE sp.id = ?
        LIMIT 1`,
       [id]
-    )) as any;
+    );
 
-    const page = (rows as any[])[0];
+    const page = rows[0];
     if (!page) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
@@ -76,17 +119,17 @@ export async function PUT(
     const body = await request.json();
 
     // Load existing row so we can diff for revalidation
-    const [existingRows] = (await pool.query(
+    const [existingRows] = await pool.query<SeoPageRow[]>(
       "SELECT * FROM seo_pages WHERE id = ? LIMIT 1",
       [id]
-    )) as any;
-    const existing = (existingRows as any[])[0];
+    );
+    const existing = existingRows[0];
     if (!existing) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
 
     const fields: string[] = [];
-    const values: any[] = [];
+    const values: unknown[] = [];
 
     const allowed = [
       "page_title",
@@ -213,11 +256,11 @@ export async function DELETE(
     const { id } = await params;
 
     // Load path before deletion (for revalidation)
-    const [rows] = (await pool.query(
+    const [rows] = await pool.query<PagePathRow[]>(
       "SELECT page_path FROM seo_pages WHERE id = ? LIMIT 1",
       [id]
-    )) as any;
-    const row = (rows as any[])[0];
+    );
+    const row = rows[0];
 
     await pool.query("DELETE FROM seo_pages WHERE id = ?", [id]);
 

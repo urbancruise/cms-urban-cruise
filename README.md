@@ -143,6 +143,55 @@ server-side using `CMS_API_URL` and `CMS_API_KEY`; keep the API key out of brows
 authenticated CMS endpoint supports `GET /api/admin/website/about?city_id=<id>` and
 `PUT /api/admin/website/about` with `{ "cityId": <id>, "content": {}, "status": "published" }`.
 
+## Careers page API
+
+Careers page content is stored per CMS city, including the `Global` city for
+`/careers-at-urban-cruise`. The Careers card is available from the Website About Us
+admin page and contains `hero`, `whyJoin`, `perks`, `hiringProcess`, `partners`, and
+`network` sections. The **Sales Role Page**, **IT Role Page**, **Human Resources
+Role Page**, **Digital Marketing Role Page**, **Operations Role Page**, and
+**Accounts & Finance Role Page** editors add city-specific role content under
+`salesPage`, `itPage`, `humanResourcesPage`, `digitalMarketingPage`,
+`operationsPage`, and `accountsFinancePage`, respectively.
+
+The public endpoint is `GET /api/public/careers?city=delhi` and requires the
+server-side CMS API key in the `x-api-key` header. The website fetches it server-side
+using `CMS_API_URL` and `CMS_API_KEY`. The authenticated CMS endpoints are
+`GET /api/admin/website/careers?city_id=<id>` and
+`PUT /api/admin/website/careers` with
+`{ "cityId": <id>, "content": {}, "status": "published" }`.
+
+The **WhyJoin** editor manages the heading, description, center image and its alt
+text, plus the perk cards (`icon`, `title`, and `text`). The icon values are
+`growth`, `ideas`, `career`, and `team`; cards are stored in
+`content.whyJoin.items`.
+
+The **HiringProcess** editor controls the section heading and description,
+step-indicator and button labels, and the ordered `content.hiringProcess.steps`
+list. Each step has an `icon` (`apply`, `screening`, `interview`, `offer`, or
+`onboarding`), `title`, and `text`; steps can be added and removed.
+
+The six department cards on the Careers page are stored in
+`content.perks.departments` as `{ "id", "icon", "title", "description" }`
+entries. The IDs keep each card linked to its matching role page; icon, title,
+and hover description are editable in the CMS. The `hoverHint`, `cardEyebrow`,
+and `cardLinkLabel` fields control the shared card hint, back label, and action
+text.
+
+The `salesPage`, `itPage`, `humanResourcesPage`, `digitalMarketingPage`,
+`operationsPage`, and `accountsFinancePage` content objects include `hero`,
+`openingsSection`, `openings`, `benefits`, `role`, `responsibilities`,
+`qualities`, `growth`, and `opportunity`.
+The editors can change hero images and copy, job opening cards and application
+form copy, the benefit strip, overview paragraphs and bullets, callout/highlight
+content, responsibility cards, qualities, career-growth steps, and the final
+career-opportunity CTA. The Human Resources and Accounts & Finance role editors
+include an overview callout and icon-based quality cards. Use `{city}` in the hero
+eyebrow or opportunity heading to insert the selected city name. Role pages
+continue to use their existing website content when optional CMS fields are
+empty. The existing top-level `partners` and `network` sections also appear on
+these role pages.
+
 ## Testimonials page API
 
 Run [`migrations/20261203_create_website_testimonials_content.sql`](./migrations/20261203_create_website_testimonials_content.sql)

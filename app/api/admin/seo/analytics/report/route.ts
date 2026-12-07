@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import type { RowDataPacket } from "mysql2/promise";
 import pool from "@/lib/db";
 import { requireSeoAccess } from "@/lib/auth-guard";
 import { respondError } from "@/lib/api-error";
@@ -9,6 +10,10 @@ import {
   googleApiPost,
 } from "@/lib/google-seo";
 import { HttpError } from "@/lib/http-error";
+
+interface SettingRow extends RowDataPacket {
+  setting_value: string;
+}
 
 interface AnalyticsReportResponse {
   totals?: Array<{
@@ -26,15 +31,13 @@ export async function GET(request: NextRequest) {
     if (!rl.ok) return rl.response;
 
     await requireSeoAccess(request);
-    const [settingsRows] = (await pool.query(
+    const [settingsRows] = await pool.query<SettingRow[]>(
       `SELECT setting_value
        FROM seo_settings
        WHERE setting_key = 'ga_property_id'
        LIMIT 1`
-    )) as any;
-    const configuredProperty = (settingsRows as Array<{ setting_value: string }>)[0]
-      ?.setting_value
-      ?.trim();
+    );
+    const configuredProperty = settingsRows[0]?.setting_value?.trim();
     const propertyId = configuredProperty?.replace(/^properties\//, "");
 
     if (!propertyId) {

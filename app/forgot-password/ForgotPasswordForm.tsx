@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { getErrorMessage } from "@/lib/error-message";
 import { MdOutlineEmail, MdOutlinePerson, MdOutlineArrowBack } from "react-icons/md";
 
 export default function ForgotPasswordForm() {
@@ -55,8 +56,8 @@ export default function ForgotPasswordForm() {
       }
 
       setIdentifier("");
-    } catch (err: any) {
-      setError(err.message || "An error occurred");
+    } catch (err) {
+      setError(getErrorMessage(err));
     } finally {
       setLoading(false);
     }

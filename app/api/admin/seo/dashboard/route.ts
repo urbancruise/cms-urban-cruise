@@ -1,7 +1,39 @@
+import { getHttpErrorDetails } from "@/lib/error-message";
 import { NextRequest, NextResponse } from "next/server";
+import type { RowDataPacket } from "mysql2/promise";
 import jwt from "jsonwebtoken";
 import pool from "@/lib/db";
 import { rateLimit } from "@/lib/rate-limit";
+
+interface PermissionRow extends RowDataPacket {
+  permissions: string | string[] | null;
+}
+
+interface PageStatsRow extends RowDataPacket {
+  total_pages: number | string | null;
+  indexed_pages: number | string | null;
+  noindex_pages: number | string | null;
+  missing_meta_title: number | string | null;
+  missing_meta_description: number | string | null;
+  avg_score: number | string | null;
+}
+
+interface MetricRow extends RowDataPacket {
+  missing_alt?: number | string | null;
+  broken?: number | string | null;
+  issues?: number | string | null;
+  errors?: number | string | null;
+}
+
+interface TechnicalRow extends RowDataPacket {
+  check_type: string;
+  status: string;
+}
+
+interface CoreWebVitalsRow extends RowDataPacket {
+  status: string;
+  count: number | string;
+}
 
 async function requireAuth(request: NextRequest) {
   const token = request.cookies.get("token")?.value;
@@ -22,22 +54,24 @@ async function requireSeoAccess(request: NextRequest) {
     (Array.isArray(decoded.roles) && decoded.roles.includes("admin"));
   if (isAdmin) return decoded;
 
-  const [rows] = (await pool.query(
+  const [rows] = await pool.query<PermissionRow[]>(
     `SELECT r.permissions FROM user_roles ur
      JOIN roles r ON r.id = ur.role_id
      WHERE ur.user_id = ? AND r.is_active = 1`,
     [decoded.userId]
-  )) as any;
+  );
 
   const set = new Set<string>();
-  (rows as any[]).forEach((r) => {
+  rows.forEach((r) => {
     let perms: string[] = [];
     try {
-      perms = Array.isArray(r.permissions)
-        ? r.permissions
-        : typeof r.permissions === "string"
+      const parsed: unknown =
+        typeof r.permissions === "string"
           ? JSON.parse(r.permissions)
-          : [];
+          : r.permissions;
+      perms = Array.isArray(parsed)
+        ? parsed.filter((permission): permission is string => typeof permission === "string")
+        : [];
     } catch {
       perms = [];
     }
@@ -66,7 +100,7 @@ export async function GET(request: NextRequest) {
     const where = cityId ? "WHERE city_id = ?" : "";
     const params = cityId ? [cityId] : [];
 
-    const [pageStats] = (await pool.query(
+    const [pageStats] = await pool.query<PageStatsRow[]>(
       `SELECT
          COUNT(*) AS total_pages,
          SUM(CASE WHEN is_indexable = 1 THEN 1 ELSE 0 END) AS indexed_pages,
@@ -77,39 +111,39 @@ export async function GET(request: NextRequest) {
        FROM seo_pages
        ${where}`,
       params
-    )) as any;
+    );
 
-    const pageRow = (pageStats as any[])[0] || {};
+    const pageRow = pageStats[0];
 
-    const [imgStats] = (await pool.query(
+    const [imgStats] = await pool.query<MetricRow[]>(
       `SELECT COUNT(*) AS missing_alt FROM seo_images
        WHERE has_alt = 0 ${cityId ? "AND city_id = ?" : ""}`,
       params
-    )) as any;
-    const missingAlt = Number((imgStats as any[])[0]?.missing_alt) || 0;
+    );
+    const missingAlt = Number(imgStats[0]?.missing_alt) || 0;
 
-    const [linkStats] = (await pool.query(
+    const [linkStats] = await pool.query<MetricRow[]>(
       `SELECT COUNT(*) AS broken FROM seo_internal_links WHERE is_broken = 1`
-    )) as any;
-    const brokenLinks = Number((linkStats as any[])[0]?.broken) || 0;
+    );
+    const brokenLinks = Number(linkStats[0]?.broken) || 0;
 
-    const [canonStats] = (await pool.query(
+    const [canonStats] = await pool.query<MetricRow[]>(
       `SELECT COUNT(*) AS issues FROM seo_pages
        WHERE canonical_url IS NULL OR canonical_url = ''
        ${cityId ? "AND city_id = ?" : ""}`,
       params
-    )) as any;
-    const canonicalIssues = Number((canonStats as any[])[0]?.issues) || 0;
+    );
+    const canonicalIssues = Number(canonStats[0]?.issues) || 0;
 
-    const [schemaStats] = (await pool.query(
+    const [schemaStats] = await pool.query<MetricRow[]>(
       `SELECT COUNT(*) AS errors FROM seo_schemas WHERE is_active = 0`
-    )) as any;
-    const schemaErrors = Number((schemaStats as any[])[0]?.errors) || 0;
+    );
+    const schemaErrors = Number(schemaStats[0]?.errors) || 0;
 
-    const total = Number(pageRow.total_pages) || 0;
-    const indexable = Number(pageRow.indexed_pages) || 0;
-    const missingTitle = Number(pageRow.missing_meta_title) || 0;
-    const missingDesc = Number(pageRow.missing_meta_description) || 0;
+    const total = Number(pageRow?.total_pages) || 0;
+    const indexable = Number(pageRow?.indexed_pages) || 0;
+    const missingTitle = Number(pageRow?.missing_meta_title) || 0;
+    const missingDesc = Number(pageRow?.missing_meta_description) || 0;
 
     let score = 100;
     if (total > 0) {
@@ -122,7 +156,7 @@ export async function GET(request: NextRequest) {
     }
     score = Math.max(0, Math.min(100, score));
 
-    const [techRows] = (await pool.query(
+    const [techRows] = await pool.query<TechnicalRow[]>(
       `SELECT checks.check_type, checks.status
        FROM seo_technical checks
        INNER JOIN (
@@ -134,24 +168,24 @@ export async function GET(request: NextRequest) {
          ON latest.check_type = checks.check_type
         AND latest.latest_check = checks.checked_at
        ORDER BY checks.checked_at DESC`
-    )) as any;
+    );
 
     const techMap: Record<string, string> = {};
-    (techRows as any[]).forEach((r) => {
+    techRows.forEach((r) => {
       techMap[r.check_type] = r.status;
     });
 
-    const [cwvRows] = (await pool.query(
+    const [cwvRows] = await pool.query<CoreWebVitalsRow[]>(
       `SELECT status, COUNT(*) AS count
        FROM seo_core_web_vitals
        GROUP BY status`
-    )) as any;
+    );
 
-    const cwvStatus = (cwvRows as any[]).find((r) => r.status === "poor")
+    const cwvStatus = cwvRows.find((r) => r.status === "poor")
       ? "poor"
-      : (cwvRows as any[]).find((r) => r.status === "needs_improvement")
+      : cwvRows.find((r) => r.status === "needs_improvement")
         ? "needs_improvement"
-        : (cwvRows as any[]).find((r) => r.status === "good")
+        : cwvRows.find((r) => r.status === "good")
           ? "good"
           : "no_data";
 
@@ -179,9 +213,10 @@ export async function GET(request: NextRequest) {
         },
       }
     );
-  } catch (err: any) {
-    if (err.status) {
-      return NextResponse.json({ error: err.message }, { status: err.status });
+  } catch (err: unknown) {
+    const httpError = getHttpErrorDetails(err);
+    if (httpError) {
+      return NextResponse.json({ error: httpError.message }, { status: httpError.status });
     }
     console.error("[seo/dashboard GET]", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

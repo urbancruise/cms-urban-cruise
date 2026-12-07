@@ -1,7 +1,7 @@
 "use client";
 
 import useSWR, { type SWRConfiguration } from "swr";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 // ============================================================
 // Tab visibility hook
@@ -23,16 +23,16 @@ export function usePageVisible() {
 // ============================================================
 // Scoped SWR — only fetches when tab visible + mounted
 // ============================================================
-export function useScopedFetch<T = any>(
+export function useScopedFetch<T = unknown>(
   key: string | null,
   options?: SWRConfiguration<T>
 ) {
   const visible = usePageVisible();
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
 
   const shouldFetch = key && mounted && visible;
 

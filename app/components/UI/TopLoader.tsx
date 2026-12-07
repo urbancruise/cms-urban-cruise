@@ -9,21 +9,26 @@ export default function TopLoader() {
   const [progress, setProgress] = useState(0);
 
   useEffect(() => {
-    setLoading(true);
-    setProgress(10);
-
-    const t1 = setTimeout(() => setProgress(40), 100);
-    const t2 = setTimeout(() => setProgress(70), 300);
+    let t1: ReturnType<typeof setTimeout>;
+    let t2: ReturnType<typeof setTimeout>;
+    let t3: ReturnType<typeof setTimeout>;
     let t4: ReturnType<typeof setTimeout> | undefined;
-    const t3 = setTimeout(() => {
-      setProgress(100);
-      t4 = setTimeout(() => {
-        setLoading(false);
-        setProgress(0);
-      }, 300);
-    }, 500);
+    const start = setTimeout(() => {
+      setLoading(true);
+      setProgress(10);
+      t1 = setTimeout(() => setProgress(40), 100);
+      t2 = setTimeout(() => setProgress(70), 300);
+      t3 = setTimeout(() => {
+        setProgress(100);
+        t4 = setTimeout(() => {
+          setLoading(false);
+          setProgress(0);
+        }, 300);
+      }, 500);
+    }, 0);
 
     return () => {
+      clearTimeout(start);
       clearTimeout(t1);
       clearTimeout(t2);
       clearTimeout(t3);

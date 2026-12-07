@@ -1,9 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
+import type { RowDataPacket } from "mysql2/promise";
 import crypto from "crypto";
 import pool from "@/lib/db";
 import { rateLimit } from "@/lib/rate-limit";
 import { env } from "@/lib/env";
 import { RATE_LIMIT_AUTH_MAX } from "@/lib/constants";
+
+interface ResetRequestUserRow extends RowDataPacket {
+  id: number;
+  email: string;
+  username: string;
+  full_name: string | null;
+  role: string;
+}
 
 export async function POST(request: NextRequest) {
   try {
@@ -26,14 +35,13 @@ export async function POST(request: NextRequest) {
     const isEmail = identifier.includes("@");
     const queryField = isEmail ? "email" : "username";
 
-    const [rows] = await pool.query(
+    const [users] = await pool.query<ResetRequestUserRow[]>(
       `SELECT id, email, username, full_name, role
        FROM users
        WHERE ${queryField} = ? AND role = 'admin'`,
       [identifier]
     );
 
-    const users = rows as any[];
 
     if (users.length === 0) {
       return NextResponse.json(

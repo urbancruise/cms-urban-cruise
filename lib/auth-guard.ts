@@ -8,6 +8,11 @@ import pool from "@/lib/db";
 import { HttpError } from "@/lib/http-error";
 import { env } from "@/lib/env";
 import { JWT_COOKIE_NAME } from "@/lib/constants";
+import type { RowDataPacket } from "mysql2/promise";
+
+interface PermissionsRow extends RowDataPacket {
+  permissions: string | string[] | null;
+}
 
 export interface AuthPayload {
   userId: number;
@@ -47,23 +52,25 @@ export async function requireAdmin(request: NextRequest): Promise<AuthPayload> {
 }
 
 async function loadUserPermissions(userId: number): Promise<Set<string>> {
-  const [rows] = (await pool.query(
+  const [rows] = await pool.query<PermissionsRow[]>(
     `SELECT r.permissions
      FROM user_roles ur
      JOIN roles r ON r.id = ur.role_id
      WHERE ur.user_id = ? AND r.is_active = 1`,
     [userId]
-  )) as any;
+  );
 
   const set = new Set<string>();
-  (rows as any[]).forEach((r) => {
+  rows.forEach((r) => {
     let perms: string[] = [];
     try {
-      perms = Array.isArray(r.permissions)
-        ? r.permissions
-        : typeof r.permissions === "string"
+      const parsed: unknown =
+        typeof r.permissions === "string"
           ? JSON.parse(r.permissions)
-          : [];
+          : r.permissions;
+      perms = Array.isArray(parsed)
+        ? parsed.filter((permission): permission is string => typeof permission === "string")
+        : [];
     } catch {
       perms = [];
     }

@@ -1,4 +1,5 @@
 import { v2 as cloudinary } from "cloudinary";
+import type { ImageTransformationOptions } from "cloudinary";
 
 // ============================================================
 // Cloudinary config
@@ -26,6 +27,11 @@ export const CLOUDINARY_FOLDERS = {
 } as const;
 
 export type CloudinaryFolder = keyof typeof CLOUDINARY_FOLDERS;
+type ImageTransformation =
+  | string
+  | string[]
+  | ImageTransformationOptions
+  | ImageTransformationOptions[];
 
 // ============================================================
 // Upload result type
@@ -49,7 +55,7 @@ export async function uploadImage(
   options: {
     folder?: string;
     publicId?: string;
-    transformation?: any;
+    transformation?: ImageTransformation;
   } = {}
 ): Promise<UploadResult> {
   const {

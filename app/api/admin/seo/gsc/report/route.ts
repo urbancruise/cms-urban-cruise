@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import type { RowDataPacket } from "mysql2/promise";
 import pool from "@/lib/db";
 import { requireSeoAccess } from "@/lib/auth-guard";
 import { respondError } from "@/lib/api-error";
@@ -10,21 +11,24 @@ import {
 } from "@/lib/google-seo";
 import { HttpError } from "@/lib/http-error";
 
+interface SettingRow extends RowDataPacket {
+  setting_key: string;
+  setting_value: string;
+}
+
 export async function GET(request: NextRequest) {
   try {
     const rl = rateLimit(request, { windowMs: 60_000, max: 30 });
     if (!rl.ok) return rl.response;
 
     await requireSeoAccess(request);
-    const [settingsRows] = (await pool.query(
+    const [settingsRows] = await pool.query<SettingRow[]>(
       `SELECT setting_key, setting_value
        FROM seo_settings
        WHERE setting_key IN ('gsc_site_url', 'site_url')`
-    )) as any;
+    );
     const settings = new Map<string, string>(
-      (settingsRows as Array<{ setting_key: string; setting_value: string }>).map(
-        (row) => [row.setting_key, row.setting_value]
-      )
+      settingsRows.map((row) => [row.setting_key, row.setting_value])
     );
     const siteUrl = settings.get("gsc_site_url") || settings.get("site_url");
     if (!siteUrl) {

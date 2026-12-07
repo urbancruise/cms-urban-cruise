@@ -1,9 +1,44 @@
 import { NextRequest, NextResponse } from "next/server";
+import type { RowDataPacket } from "mysql2/promise";
 import jwt from "jsonwebtoken";
 import pool from "@/lib/db";
 import { logActivity } from "@/lib/activity";
 import { rateLimit } from "@/lib/rate-limit";
 import { parseBody, RoleUpdateSchema } from "@/lib/validators";
+import { getErrorMessage } from "@/lib/error-message";
+
+interface RoleRow extends RowDataPacket {
+  id: number;
+  name: string;
+  slug: string;
+  description: string | null;
+  permissions: string | string[] | null;
+  is_system: number | boolean;
+  is_active: number | boolean;
+  created_at?: string | Date;
+}
+
+interface CountRow extends RowDataPacket {
+  count: number | string;
+}
+
+interface RoleDeleteRow extends RowDataPacket {
+  is_system: number | boolean;
+  slug: string;
+  name: string;
+}
+
+interface IdRow extends RowDataPacket {
+  id: number;
+}
+
+function getHttpError(error: unknown): { status: number; message: string } | null {
+  if (typeof error !== "object" || error === null || !("status" in error)) return null;
+  const { status, message } = error as { status?: unknown; message?: unknown };
+  return typeof status === "number" && typeof message === "string"
+    ? { status, message }
+    : null;
+}
 
 // ============================================
 // Auth
@@ -30,10 +65,10 @@ async function requireAdmin(request: NextRequest) {
 // ============================================
 // Helpers
 // ============================================
-function parsePermissions(raw: any): string[] {
+function parsePermissions(raw: unknown): string[] {
   try {
-    if (Array.isArray(raw)) return raw;
-    if (typeof raw === "string") return JSON.parse(raw);
+    const parsed: unknown = typeof raw === "string" ? JSON.parse(raw) : raw;
+    if (Array.isArray(parsed)) return parsed.filter((permission): permission is string => typeof permission === "string");
     return [];
   } catch {
     return [];
@@ -58,22 +93,22 @@ export async function GET(
       return NextResponse.json({ error: "Invalid role ID" }, { status: 400 });
     }
 
-    const [rows] = (await pool.query(
+    const [rows] = await pool.query<RoleRow[]>(
       `SELECT id, name, slug, description, permissions, is_system, is_active, created_at
        FROM roles WHERE id = ?`,
       [roleId]
-    )) as any;
+    );
 
-    const role = (rows as any[])[0];
+    const role = rows[0];
     if (!role) {
       return NextResponse.json({ error: "Role not found" }, { status: 404 });
     }
 
     // Count users assigned to this role
-    const [userCountRows] = (await pool.query(
+    const [userCountRows] = await pool.query<CountRow[]>(
       "SELECT COUNT(*) as count FROM user_roles WHERE role_id = ?",
       [roleId]
-    )) as any;
+    );
 
     return NextResponse.json(
       {
@@ -82,7 +117,7 @@ export async function GET(
           permissions: parsePermissions(role.permissions),
           is_system: Boolean(role.is_system),
           is_active: Boolean(role.is_active),
-          user_count: Number((userCountRows as any[])[0]?.count) || 0,
+          user_count: Number(userCountRows[0]?.count) || 0,
         },
       },
       {
@@ -92,9 +127,10 @@ export async function GET(
         },
       }
     );
-  } catch (err: any) {
-    if (err.status) {
-      return NextResponse.json({ error: err.message }, { status: err.status });
+  } catch (err: unknown) {
+    const httpError = getHttpError(err);
+    if (httpError) {
+      return NextResponse.json({ error: httpError.message }, { status: httpError.status });
     }
     console.error("Get role error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
@@ -120,7 +156,7 @@ export async function PUT(
       return NextResponse.json({ error: "Invalid role ID" }, { status: 400 });
     }
 
-    let body: any;
+    let body: unknown;
     try {
       body = await request.json();
     } catch {
@@ -136,13 +172,13 @@ export async function PUT(
     const { name, slug, description, permissions, is_active } = parsed.data;
 
     // Load existing role
-    const [existingRows] = (await pool.query(
+    const [existingRows] = await pool.query<RoleRow[]>(
       `SELECT id, name, slug, description, permissions, is_system, is_active
        FROM roles WHERE id = ?`,
       [roleId]
-    )) as any;
+    );
 
-    const existing = (existingRows as any[])[0];
+    const existing = existingRows[0];
     if (!existing) {
       return NextResponse.json({ error: "Role not found" }, { status: 404 });
     }
@@ -165,11 +201,11 @@ export async function PUT(
 
     // Guard: name uniqueness
     if (name && name !== existing.name) {
-      const [nameCheck] = (await pool.query(
+      const [nameCheck] = await pool.query<IdRow[]>(
         `SELECT id FROM roles WHERE name = ? AND id != ?`,
         [name, roleId]
-      )) as any;
-      if ((nameCheck as any[]).length > 0) {
+      );
+      if (nameCheck.length > 0) {
         return NextResponse.json(
           { error: "A role with this name already exists" },
           { status: 409 }
@@ -178,7 +214,7 @@ export async function PUT(
     }
 
     const fields: string[] = [];
-    const values: any[] = [];
+    const values: (string | number | null)[] = [];
 
     if (name !== undefined && name !== null && name !== "") {
       fields.push("name = ?");
@@ -208,10 +244,11 @@ export async function PUT(
     values.push(roleId);
     await pool.query(`UPDATE roles SET ${fields.join(", ")} WHERE id = ?`, values);
 
-    const [updatedRows] = (await pool.query(`SELECT * FROM roles WHERE id = ?`, [
+    const [updatedRows] = await pool.query<RoleRow[]>(`SELECT * FROM roles WHERE id = ?`, [
       roleId,
-    ])) as any;
-    const updatedRole = (updatedRows as any[])[0];
+    ]);
+    const updatedRole = updatedRows[0];
+    if (!updatedRole) throw new Error("Updated role could not be loaded");
 
     // Log activity
     try {
@@ -257,13 +294,14 @@ export async function PUT(
         is_active: Boolean(updatedRole.is_active),
       },
     });
-  } catch (err: any) {
-    if (err.status) {
-      return NextResponse.json({ error: err.message }, { status: err.status });
+  } catch (err: unknown) {
+    const httpError = getHttpError(err);
+    if (httpError) {
+      return NextResponse.json({ error: httpError.message }, { status: httpError.status });
     }
     console.error("Update role error:", err);
     return NextResponse.json(
-      { error: "Internal server error: " + (err?.message || "unknown") },
+      { error: "Internal server error: " + getErrorMessage(err, "unknown") },
       { status: 500 }
     );
   }
@@ -288,11 +326,11 @@ export async function DELETE(
       return NextResponse.json({ error: "Invalid role ID" }, { status: 400 });
     }
 
-    const [rows] = (await pool.query(
+    const [rows] = await pool.query<RoleDeleteRow[]>(
       "SELECT is_system, slug, name FROM roles WHERE id = ?",
       [roleId]
-    )) as any;
-    const role = (rows as any[])[0];
+    );
+    const role = rows[0];
     if (!role) {
       return NextResponse.json({ error: "Role not found" }, { status: 404 });
     }
@@ -304,12 +342,12 @@ export async function DELETE(
       );
     }
 
-    const [users] = (await pool.query(
+    const [users] = await pool.query<CountRow[]>(
       "SELECT COUNT(*) as count FROM user_roles WHERE role_id = ?",
       [roleId]
-    )) as any;
-    const count = (users as any[])[0].count;
-    if (count > 0) {
+    );
+    const count = users[0]?.count ?? 0;
+    if (Number(count) > 0) {
       return NextResponse.json(
         {
           error: `Cannot delete role. ${count} user(s) are assigned to it. Please reassign them first.`,
@@ -341,13 +379,14 @@ export async function DELETE(
       success: true,
       message: "Role deleted successfully",
     });
-  } catch (err: any) {
-    if (err.status) {
-      return NextResponse.json({ error: err.message }, { status: err.status });
+  } catch (err: unknown) {
+    const httpError = getHttpError(err);
+    if (httpError) {
+      return NextResponse.json({ error: httpError.message }, { status: httpError.status });
     }
     console.error("Delete role error:", err);
     return NextResponse.json(
-      { error: "Internal server error: " + (err?.message || "unknown") },
+      { error: "Internal server error: " + getErrorMessage(err, "unknown") },
       { status: 500 }
     );
   }

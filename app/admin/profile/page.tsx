@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import Image from "next/image";
 import { useAuth } from "@/app/context/AuthContext";
 import { ProfileSkeleton } from "@/app/components/UI/PageSkeletons";
 import { api } from "@/lib/api";
+import { getErrorMessage } from "@/lib/error-message";
 import {
   MdOutlinePerson,
   MdOutlineEmail,
@@ -30,19 +31,18 @@ export default function ProfilePage() {
     text: string;
   } | null>(null);
 
-  useEffect(() => {
-    if (user) {
-      setFormData({
-        full_name: user.full_name || "",
-        email: user.email || "",
-        username: user.username || "",
-      });
-    }
-  }, [user]);
-
   if (!user) {
     return <ProfileSkeleton />;
   }
+
+  const startEditing = () => {
+    setFormData({
+      full_name: user.full_name || "",
+      email: user.email || "",
+      username: user.username || "",
+    });
+    setIsEditing(true);
+  };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormData({
@@ -66,8 +66,8 @@ export default function ProfilePage() {
       await refreshUser();
       setMessage({ type: "success", text: "Profile updated successfully!" });
       setIsEditing(false);
-    } catch (err: any) {
-      setMessage({ type: "error", text: err.message || "An error occurred" });
+    } catch (err) {
+      setMessage({ type: "error", text: getErrorMessage(err) });
     } finally {
       setLoading(false);
     }
@@ -118,7 +118,7 @@ export default function ProfilePage() {
               </span>
             </div>
             <button
-              onClick={() => setIsEditing(!isEditing)}
+              onClick={isEditing ? () => setIsEditing(false) : startEditing}
               className="flex items-center gap-2 px-4 py-2 border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors text-slate-700 font-medium"
             >
               {isEditing ? (

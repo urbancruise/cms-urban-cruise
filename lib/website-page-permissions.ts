@@ -3,6 +3,7 @@ export const WEBSITE_PAGE_PERMISSIONS = {
   testimonials: "urbancruise.testimonials.view",
   partner: "urbancruise.partner.view",
   contact: "urbancruise.contact.view",
+  careers: "urbancruise.careers.view",
 } as const;
 
 export const WEBSITE_FAQS_PERMISSION = "urbancruise.faqs.view";

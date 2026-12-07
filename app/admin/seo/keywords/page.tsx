@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo } from "react";
 import useSWR from "swr";
 import { fetcher } from "@/lib/swr-config";
+import { getErrorMessage } from "@/lib/error-message";
 import {
   MdOutlineAdd,
   MdOutlineEdit,
@@ -29,6 +30,22 @@ interface Keyword {
   city_id: number | null;
   is_tracked: boolean;
   updated_at: string;
+}
+
+interface KeywordFormState {
+  keyword: string;
+  keyword_type: Keyword["keyword_type"];
+  search_volume: number | string;
+  difficulty: number | string;
+  current_rank: number | string;
+  target_rank: number | string;
+  page_path: string;
+  city_id: string;
+  is_tracked: boolean;
+}
+
+function isKeywordType(value: string): value is Keyword["keyword_type"] {
+  return Object.prototype.hasOwnProperty.call(TYPE_COLORS, value);
 }
 
 interface City {
@@ -93,8 +110,8 @@ export default function SeoKeywordsPage() {
       if (!res.ok) throw new Error("Failed to delete");
       await mutate();
       showToast("success", "Keyword deleted");
-    } catch (e: any) {
-      showToast("error", e.message);
+    } catch (error) {
+      showToast("error", getErrorMessage(error));
     }
   };
 
@@ -308,7 +325,7 @@ function KeywordModal({
   onSaved: () => void;
 }) {
   const isEdit = Boolean(keyword);
-  const [form, setForm] = useState({
+  const [form, setForm] = useState<KeywordFormState>({
     keyword: keyword?.keyword || "",
     keyword_type: keyword?.keyword_type || "secondary",
     search_volume: keyword?.search_volume ?? 0,
@@ -322,7 +339,10 @@ function KeywordModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
-  const set = (k: string, v: any) => setForm((p) => ({ ...p, [k]: v }));
+  const set = <Key extends keyof typeof form>(
+    key: Key,
+    value: (typeof form)[Key]
+  ) => setForm((previous) => ({ ...previous, [key]: value }));
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -349,8 +369,8 @@ function KeywordModal({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to save");
       onSaved();
-    } catch (e: any) {
-      setError(e.message);
+    } catch (error) {
+      setError(getErrorMessage(error));
     } finally {
       setSaving(false);
     }
@@ -393,7 +413,11 @@ function KeywordModal({
               </label>
               <select
                 value={form.keyword_type}
-                onChange={(e) => set("keyword_type", e.target.value)}
+                onChange={(e) => {
+                  if (isKeywordType(e.target.value)) {
+                    set("keyword_type", e.target.value);
+                  }
+                }}
                 className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
               >
                 <option value="primary">Primary</option>

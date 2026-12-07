@@ -1,3 +1,4 @@
+import { getHttpErrorDetails } from "@/lib/error-message";
 // cms-urban-cruise/app/api/admin/cities/[id]/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import jwt from "jsonwebtoken";
@@ -7,6 +8,51 @@ import { rateLimit } from "@/lib/rate-limit";
 import { parseBody, CityUpdateSchema } from "@/lib/validators";
 import { revalidateWebsite } from "@/lib/revalidate";
 import { deleteImage } from "@/lib/cloudinary";
+import type { RowDataPacket } from "mysql2/promise";
+
+interface CityPermissionRoleRow extends RowDataPacket {
+  slug: string;
+  permissions: string | string[] | null;
+}
+
+interface CityRow extends RowDataPacket {
+  id: number;
+  name: string;
+  state: string | null;
+  country: string | null;
+  code: string | null;
+  description: string | null;
+  image_url: string | null;
+  image_public_id: string | null;
+  is_active: number | boolean;
+  created_at?: string | Date;
+  updated_at?: string | Date;
+}
+
+interface CityEditableRow extends RowDataPacket {
+  name: string;
+  state: string | null;
+  country: string | null;
+  code: string | null;
+  description: string | null;
+  image_url: string | null;
+  image_public_id: string | null;
+  is_active: number | boolean;
+}
+
+interface IdRow extends RowDataPacket {
+  id: number;
+}
+
+interface CountRow extends RowDataPacket {
+  count: number | string;
+}
+
+interface CityDeleteRow extends RowDataPacket {
+  id: number;
+  name: string;
+  image_public_id: string | null;
+}
 
 // ============================================
 // Auth helpers
@@ -34,15 +80,14 @@ async function requireCityReadAccess(request: NextRequest) {
     (Array.isArray(decoded.roles) && decoded.roles.includes("admin"));
   if (isAdmin) return decoded;
 
-  const [rows] = (await pool.query(
+  const [rows] = await pool.query<CityPermissionRoleRow[]>(
     `SELECT r.slug, r.permissions
      FROM user_roles ur
      JOIN roles r ON r.id = ur.role_id
      WHERE ur.user_id = ? AND r.is_active = 1`,
     [decoded.userId]
-  )) as any;
-
-  const userRoles = rows as any[];
+  );
+  const userRoles = rows;
   if (userRoles.length === 0) {
     throw { status: 403, message: "Access denied." };
   }
@@ -51,11 +96,13 @@ async function requireCityReadAccess(request: NextRequest) {
   userRoles.forEach((r) => {
     let perms: string[] = [];
     try {
-      perms = Array.isArray(r.permissions)
-        ? r.permissions
-        : typeof r.permissions === "string"
+      const parsed: unknown =
+        typeof r.permissions === "string"
           ? JSON.parse(r.permissions)
-          : [];
+          : r.permissions;
+      perms = Array.isArray(parsed)
+        ? parsed.filter((permission): permission is string => typeof permission === "string")
+        : [];
     } catch {
       perms = [];
     }
@@ -90,7 +137,8 @@ async function requireAdmin(request: NextRequest) {
 // ============================================
 // Normalize empty strings → null
 // ============================================
-const norm = (v: any) => (v === "" || v === undefined ? null : v);
+const norm = <T>(value: T | undefined): T | null =>
+  value === "" || value === undefined ? null : value;
 
 // ============================================
 // GET single city
@@ -114,14 +162,14 @@ export async function GET(
       );
     }
 
-    const [rows] = (await pool.query(
+    const [rows] = await pool.query<CityRow[]>(
       `SELECT id, name, state, country, code, description,
               image_url, image_public_id, is_active, created_at, updated_at
        FROM cities WHERE id = ?`,
       [cityId]
-    )) as any;
+    );
 
-    const city = (rows as any[])[0];
+    const city = rows[0];
     if (!city) {
       return NextResponse.json(
         { error: "City not found" },
@@ -129,16 +177,16 @@ export async function GET(
       );
     }
 
-    const [userCountRows] = (await pool.query(
+    const [userCountRows] = await pool.query<CountRow[]>(
       "SELECT COUNT(*) as count FROM user_cities WHERE city_id = ?",
       [cityId]
-    )) as any;
+    );
 
     return NextResponse.json(
       {
         city: {
           ...city,
-          user_count: Number((userCountRows as any[])[0]?.count) || 0,
+          user_count: Number(userCountRows[0]?.count) || 0,
         },
       },
       {
@@ -148,11 +196,12 @@ export async function GET(
         },
       }
     );
-  } catch (err: any) {
-    if (err.status) {
+  } catch (err: unknown) {
+    const httpError = getHttpErrorDetails(err);
+    if (httpError) {
       return NextResponse.json(
-        { error: err.message },
-        { status: err.status }
+        { error: httpError.message },
+        { status: httpError.status }
       );
     }
     console.error("Get city error:", err);
@@ -185,7 +234,7 @@ export async function PUT(
       );
     }
 
-    let body: any;
+    let body: unknown;
     try {
       body = await request.json();
     } catch {
@@ -214,13 +263,13 @@ export async function PUT(
       is_active,
     } = parsed.data;
 
-    const [existingRows] = (await pool.query(
+    const [existingRows] = await pool.query<CityEditableRow[]>(
       `SELECT name, state, country, code, description,
               image_url, image_public_id, is_active
        FROM cities WHERE id = ?`,
       [cityId]
-    )) as any;
-    const existing = (existingRows as any[])[0];
+    );
+    const existing = existingRows[0];
     if (!existing) {
       return NextResponse.json(
         { error: "City not found" },
@@ -232,12 +281,12 @@ export async function PUT(
     if (name || state !== undefined) {
       const newName = name || existing.name;
       const newState = state !== undefined ? state : existing.state;
-      const [dupCheck] = (await pool.query(
+      const [dupCheck] = await pool.query<IdRow[]>(
         `SELECT id FROM cities
          WHERE name = ? AND (state = ? OR (state IS NULL AND ? IS NULL)) AND id != ?`,
         [newName, norm(newState), norm(newState), cityId]
-      )) as any;
-      if ((dupCheck as any[]).length > 0) {
+      );
+      if (dupCheck.length > 0) {
         return NextResponse.json(
           { error: "Another city with this name already exists in this state" },
           { status: 409 }
@@ -246,7 +295,7 @@ export async function PUT(
     }
 
     const fields: string[] = [];
-    const values: any[] = [];
+    const values: (string | number | null)[] = [];
 
     if (name !== undefined) {
       fields.push("name = ?");
@@ -306,11 +355,11 @@ export async function PUT(
       values
     );
 
-    const [updated] = await pool.query(
+    const [updated] = await pool.query<CityRow[]>(
       "SELECT * FROM cities WHERE id = ?",
       [cityId]
     );
-    const updatedCity = (updated as any[])[0];
+    const updatedCity = updated[0];
 
     // Revalidate public website
     await revalidateWebsite({
@@ -361,11 +410,12 @@ export async function PUT(
       message: "City updated successfully",
       city: updatedCity,
     });
-  } catch (err: any) {
-    if (err.status) {
+  } catch (err: unknown) {
+    const httpError = getHttpErrorDetails(err);
+    if (httpError) {
       return NextResponse.json(
-        { error: err.message },
-        { status: err.status }
+        { error: httpError.message },
+        { status: httpError.status }
       );
     }
     console.error("Update city error:", err);
@@ -398,11 +448,11 @@ export async function DELETE(
       );
     }
 
-    const [rows] = await pool.query(
+    const [rows] = await pool.query<CityDeleteRow[]>(
       "SELECT id, name, image_public_id FROM cities WHERE id = ?",
       [cityId]
     );
-    const city = (rows as any[])[0];
+    const city = rows[0];
     if (!city) {
       return NextResponse.json(
         { error: "City not found" },
@@ -410,11 +460,11 @@ export async function DELETE(
       );
     }
 
-    const [userRows] = (await pool.query(
+    const [userRows] = await pool.query<CountRow[]>(
       "SELECT COUNT(*) as count FROM user_cities WHERE city_id = ?",
       [cityId]
-    )) as any;
-    const userCount = Number((userRows as any[])[0]?.count) || 0;
+    );
+    const userCount = Number(userRows[0]?.count) || 0;
     if (userCount > 0) {
       return NextResponse.json(
         {
@@ -457,11 +507,12 @@ export async function DELETE(
       success: true,
       message: "City deleted successfully",
     });
-  } catch (err: any) {
-    if (err.status) {
+  } catch (err: unknown) {
+    const httpError = getHttpErrorDetails(err);
+    if (httpError) {
       return NextResponse.json(
-        { error: err.message },
-        { status: err.status }
+        { error: httpError.message },
+        { status: httpError.status }
       );
     }
     console.error("Delete city error:", err);

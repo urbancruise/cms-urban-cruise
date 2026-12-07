@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import type { RowDataPacket } from "mysql2/promise";
 import pool from "@/lib/db";
 import { env } from "@/lib/env";
 import { requireSeoAccess } from "@/lib/auth-guard";
@@ -7,6 +8,23 @@ import { rateLimit } from "@/lib/rate-limit";
 
 type CheckStatus = "ok" | "warning" | "error";
 type TechnicalCheck = [string, string, CheckStatus, string];
+
+interface PageStatsRow extends RowDataPacket {
+  total: number | string | null;
+  missing_canonical: number | string | null;
+  missing_title: number | string | null;
+  missing_description: number | string | null;
+}
+
+interface MetricRow extends RowDataPacket {
+  missing_alt?: number | string | null;
+  broken?: number | string | null;
+  inactive?: number | string | null;
+}
+
+interface VitalStatusRow extends RowDataPacket {
+  status: string;
+}
 
 interface ProbeResult {
   ok: boolean;
@@ -71,42 +89,42 @@ export async function POST(request: NextRequest) {
 
     await requireSeoAccess(request);
     const baseUrl = new URL(env.WEBSITE_ORIGIN);
-    const [pageStatsRows] = (await pool.query(
+    const [pageStatsRows] = await pool.query<PageStatsRow[]>(
       `SELECT COUNT(*) AS total,
          SUM(CASE WHEN canonical_url IS NULL OR canonical_url = '' THEN 1 ELSE 0 END) AS missing_canonical,
          SUM(CASE WHEN meta_title IS NULL OR meta_title = '' THEN 1 ELSE 0 END) AS missing_title,
          SUM(CASE WHEN meta_description IS NULL OR meta_description = '' THEN 1 ELSE 0 END) AS missing_description
        FROM seo_pages`
-    )) as any;
-    const [imageRows] = (await pool.query(
+    );
+    const [imageRows] = await pool.query<MetricRow[]>(
       `SELECT COUNT(*) AS missing_alt FROM seo_images WHERE has_alt = 0`
-    )) as any;
-    const [linkRows] = (await pool.query(
+    );
+    const [linkRows] = await pool.query<MetricRow[]>(
       `SELECT COUNT(*) AS broken FROM seo_internal_links WHERE is_broken = 1`
-    )) as any;
-    const [schemaRows] = (await pool.query(
+    );
+    const [schemaRows] = await pool.query<MetricRow[]>(
       `SELECT COUNT(*) AS inactive FROM seo_schemas WHERE is_active = 0`
-    )) as any;
-    const [cwvRows] = (await pool.query(
+    );
+    const [cwvRows] = await pool.query<VitalStatusRow[]>(
       `SELECT status FROM seo_core_web_vitals
        WHERE measured_at >= DATE_SUB(NOW(), INTERVAL 10 MINUTE)
        ORDER BY measured_at DESC LIMIT 100`
-    )) as any;
+    );
 
     const [robots, sitemap, home] = await Promise.all([
       probe("/robots.txt"),
       probe("/sitemap.xml"),
       probe("/"),
     ]);
-    const pages = (pageStatsRows as any[])[0] || {};
+    const pages = pageStatsRows[0];
     const pageCount = Number(pages.total) || 0;
     const missingCanonical = Number(pages.missing_canonical) || 0;
     const missingTitle = Number(pages.missing_title) || 0;
     const missingDescription = Number(pages.missing_description) || 0;
-    const missingAlt = Number((imageRows as any[])[0]?.missing_alt) || 0;
-    const brokenLinks = Number((linkRows as any[])[0]?.broken) || 0;
-    const inactiveSchemas = Number((schemaRows as any[])[0]?.inactive) || 0;
-    const vitals = cwvRows as Array<{ status: string }>;
+    const missingAlt = Number(imageRows[0]?.missing_alt) || 0;
+    const brokenLinks = Number(linkRows[0]?.broken) || 0;
+    const inactiveSchemas = Number(schemaRows[0]?.inactive) || 0;
+    const vitals = cwvRows;
     const latestVitalsStatus = vitals.some((row) => row.status === "poor")
       ? "error"
       : vitals.some((row) => row.status === "needs_improvement")

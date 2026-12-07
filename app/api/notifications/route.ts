@@ -1,6 +1,26 @@
+import { getHttpErrorDetails } from "@/lib/error-message";
 import { NextRequest, NextResponse } from "next/server";
+import type { RowDataPacket } from "mysql2/promise";
 import jwt from "jsonwebtoken";
 import pool from "@/lib/db";
+
+interface NotificationRow extends RowDataPacket {
+  id: number;
+  type: string;
+  title: string;
+  message: string;
+  entity_type: string;
+  entity_id: number | null;
+  actor_id: number | null;
+  actor_name: string;
+  link: string | null;
+  is_read: number | boolean;
+  created_at: string | Date;
+}
+
+interface UnreadCountRow extends RowDataPacket {
+  unread: number | string;
+}
 
 async function requireAuth(request: NextRequest) {
   const token = request.cookies.get("token")?.value;
@@ -23,26 +43,27 @@ export async function GET(request: NextRequest) {
                         actor_id, actor_name, link, is_read, created_at
                  FROM notifications
                  WHERE user_id = ?`;
-    const params: any[] = [decoded.userId];
+    const params: (number | string)[] = [decoded.userId];
 
     if (unreadOnly) query += " AND is_read = FALSE";
     query += " ORDER BY created_at DESC LIMIT ?";
     params.push(limit);
 
-    const [rows] = (await pool.query(query, params)) as any;
+    const [rows] = await pool.query<NotificationRow[]>(query, params);
 
-    const [countRows] = (await pool.query(
+    const [countRows] = await pool.query<UnreadCountRow[]>(
       "SELECT COUNT(*) as unread FROM notifications WHERE user_id = ? AND is_read = FALSE",
       [decoded.userId]
-    )) as any;
+    );
 
     return NextResponse.json({
       notifications: rows,
-      unread: Number((countRows as any)[0]?.unread) || 0,
+      unread: Number(countRows[0]?.unread) || 0,
     });
-  } catch (err: any) {
-    if (err.status) {
-      return NextResponse.json({ error: err.message }, { status: err.status });
+  } catch (err: unknown) {
+    const httpError = getHttpErrorDetails(err);
+    if (httpError) {
+      return NextResponse.json({ error: httpError.message }, { status: httpError.status });
     }
     console.error("Get notifications error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
@@ -73,9 +94,10 @@ export async function PATCH(request: NextRequest) {
       [id, decoded.userId]
     );
     return NextResponse.json({ success: true });
-  } catch (err: any) {
-    if (err.status) {
-      return NextResponse.json({ error: err.message }, { status: err.status });
+  } catch (err: unknown) {
+    const httpError = getHttpErrorDetails(err);
+    if (httpError) {
+      return NextResponse.json({ error: httpError.message }, { status: httpError.status });
     }
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
@@ -103,9 +125,10 @@ export async function DELETE(request: NextRequest) {
       decoded.userId,
     ]);
     return NextResponse.json({ success: true });
-  } catch (err: any) {
-    if (err.status) {
-      return NextResponse.json({ error: err.message }, { status: err.status });
+  } catch (err: unknown) {
+    const httpError = getHttpErrorDetails(err);
+    if (httpError) {
+      return NextResponse.json({ error: httpError.message }, { status: httpError.status });
     }
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }

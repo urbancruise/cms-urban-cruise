@@ -1,8 +1,27 @@
+import { getHttpErrorDetails } from "@/lib/error-message";
 import { NextRequest } from "next/server";
+import type { RowDataPacket } from "mysql2/promise";
 import jwt from "jsonwebtoken";
 import pool from "@/lib/db";
 import { cachedJson } from "@/lib/api-cache";
 import { rateLimit } from "@/lib/rate-limit";
+
+interface CountActiveRow extends RowDataPacket {
+  total: number | string;
+  active: number | string | null;
+}
+
+interface CountRow extends RowDataPacket {
+  count: number | string;
+}
+
+interface RecentActivityRow extends RowDataPacket {
+  type: "user" | "role" | "city";
+  id: number;
+  title: string;
+  description: string;
+  created_at: string | Date;
+}
 
 async function requireAuth(request: NextRequest) {
   const token = request.cookies.get("token")?.value;
@@ -31,51 +50,56 @@ export async function GET(request: NextRequest) {
       [recentRoles],
       [recentCities],
     ] = await Promise.all([
-      pool.query("SELECT COUNT(*) as total, SUM(is_active) as active FROM users") as any,
-      pool.query("SELECT COUNT(*) as total, SUM(is_active) as active FROM roles") as any,
-      pool.query("SELECT COUNT(*) as total, SUM(is_active) as active FROM cities") as any,
-      pool.query(
+      pool.query<CountActiveRow[]>("SELECT COUNT(*) as total, SUM(is_active) as active FROM users"),
+      pool.query<CountActiveRow[]>("SELECT COUNT(*) as total, SUM(is_active) as active FROM roles"),
+      pool.query<CountActiveRow[]>("SELECT COUNT(*) as total, SUM(is_active) as active FROM cities"),
+      pool.query<CountRow[]>(
         "SELECT COUNT(*) as count FROM users WHERE created_at >= DATE_FORMAT(NOW(), '%Y-%m-01')"
-      ) as any,
-      pool.query(
+      ),
+      pool.query<CountRow[]>(
         `SELECT COUNT(*) as count FROM users
          WHERE created_at >= DATE_FORMAT(NOW() - INTERVAL 1 MONTH, '%Y-%m-01')
            AND created_at < DATE_FORMAT(NOW(), '%Y-%m-01')`
-      ) as any,
-      pool.query(
+      ),
+      pool.query<RecentActivityRow[]>(
         `SELECT 'user' as type, id, username as title,
                 CONCAT(full_name, ' (@', username, ') registered') as description,
                 created_at
          FROM users ORDER BY created_at DESC LIMIT 5`
-      ) as any,
-      pool.query(
+      ),
+      pool.query<RecentActivityRow[]>(
         `SELECT 'role' as type, id, name as title,
                 CONCAT('Role "', name, '" created') as description,
                 created_at
          FROM roles ORDER BY created_at DESC LIMIT 5`
-      ) as any,
-      pool.query(
+      ),
+      pool.query<RecentActivityRow[]>(
         `SELECT 'city' as type, id, name as title,
                 CONCAT('City "', name, '" added') as description,
                 created_at
          FROM cities ORDER BY created_at DESC LIMIT 5`
-      ) as any,
+      ),
     ]);
 
-    const u = (usersRow as any[])[0];
-    const r = (rolesRow as any[])[0];
-    const c = (citiesRow as any[])[0];
-    const tm = (thisMonth as any[])[0];
-    const lm = (lastMonth as any[])[0];
+    const u = usersRow[0];
+    const r = rolesRow[0];
+    const c = citiesRow[0];
+    const tm = thisMonth[0];
+    const lm = lastMonth[0];
+    if (!u || !r || !c || !tm || !lm) {
+      throw new Error("Dashboard statistics query returned no rows");
+    }
 
+    const thisMonthCount = Number(tm.count) || 0;
+    const lastMonthCount = Number(lm.count) || 0;
     const userGrowth =
-      lm.count === 0
-        ? tm.count > 0
+      lastMonthCount === 0
+        ? thisMonthCount > 0
           ? 100
           : 0
-        : Math.round(((tm.count - lm.count) / lm.count) * 100);
+        : Math.round(((thisMonthCount - lastMonthCount) / lastMonthCount) * 100);
 
-    const timeAgo = (date: any) => {
+    const timeAgo = (date: string | Date) => {
       const diff = Date.now() - new Date(date).getTime();
       const m = Math.floor(diff / 60000);
       if (m < 1) return "Just now";
@@ -86,9 +110,9 @@ export async function GET(request: NextRequest) {
     };
 
     const recentActivity = [
-      ...(recentUsers as any[]),
-      ...(recentRoles as any[]),
-      ...(recentCities as any[]),
+      ...recentUsers,
+      ...recentRoles,
+      ...recentCities,
     ]
       .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
       .slice(0, 6)
@@ -109,9 +133,10 @@ export async function GET(request: NextRequest) {
       },
       { ttl: 30, swr: 120 }
     );
-  } catch (err: any) {
-    if (err.status) {
-      return Response.json({ error: err.message }, { status: err.status });
+  } catch (err: unknown) {
+    const httpError = getHttpErrorDetails(err);
+    if (httpError) {
+      return Response.json({ error: httpError.message }, { status: httpError.status });
     }
     console.error("Dashboard stats error:", err);
     return Response.json({ error: "Internal server error" }, { status: 500 });

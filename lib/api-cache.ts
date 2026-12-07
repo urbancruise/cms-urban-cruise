@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 // Adds Cache-Control + ETag to a JSON response.
 // ============================================================
 export function cachedJson(
-  data: any,
+  data: unknown,
   {
     ttl = 30,
     swr = 120,

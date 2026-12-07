@@ -1,3 +1,4 @@
+import { getHttpErrorDetails } from "@/lib/error-message";
 // cms-urban-cruise/app/api/admin/cities/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import jwt from "jsonwebtoken";
@@ -7,7 +8,30 @@ import { rateLimit } from "@/lib/rate-limit";
 import { parseBody, CityCreateSchema } from "@/lib/validators";
 import { revalidateWebsite } from "@/lib/revalidate";
 import { WEBSITE_PAGE_PERMISSION_KEYS } from "@/lib/website-page-permissions";
-import type { RowDataPacket } from "mysql2/promise";
+import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
+
+interface CityPermissionRoleRow extends RowDataPacket {
+  slug: string;
+  permissions: string | string[] | null;
+}
+
+interface CityRow extends RowDataPacket {
+  id: number;
+  name: string;
+  state: string | null;
+  country: string | null;
+  code: string | null;
+  description: string | null;
+  image_url: string | null;
+  image_public_id: string | null;
+  is_active: number | boolean;
+  created_at: string | Date;
+  updated_at?: string | Date;
+}
+
+interface IdRow extends RowDataPacket {
+  id: number;
+}
 
 // ============================================
 // Auth helpers
@@ -35,25 +59,25 @@ async function requireCityReadAccess(request: NextRequest) {
     (Array.isArray(decoded.roles) && decoded.roles.includes("admin"));
   if (isAdmin) return decoded;
 
-  const [rows] = (await pool.query(
+  const [rows] = await pool.query<CityPermissionRoleRow[]>(
     `SELECT r.slug, r.permissions
      FROM user_roles ur
      JOIN roles r ON r.id = ur.role_id
      WHERE ur.user_id = ? AND r.is_active = 1`,
     [decoded.userId]
-  )) as any;
-
-  const userRoles = rows as any[];
+  );
 
   const permissionSet = new Set<string>();
-  userRoles.forEach((r) => {
+  rows.forEach((r) => {
     let perms: string[] = [];
     try {
-      perms = Array.isArray(r.permissions)
-        ? r.permissions
-        : typeof r.permissions === "string"
+      const parsed: unknown =
+        typeof r.permissions === "string"
           ? JSON.parse(r.permissions)
-          : [];
+          : r.permissions;
+      perms = Array.isArray(parsed)
+        ? parsed.filter((permission): permission is string => typeof permission === "string")
+        : [];
     } catch {
       perms = [];
     }
@@ -102,7 +126,8 @@ async function requireAdmin(request: NextRequest) {
 // ============================================
 // Normalize empty strings → null
 // ============================================
-const norm = (v: any) => (v === "" || v === undefined ? null : v);
+const norm = <T>(value: T | undefined): T | null =>
+  value === "" || value === undefined ? null : value;
 
 // ============================================
 // GET all cities
@@ -121,7 +146,7 @@ export async function GET(request: NextRequest) {
     let query = `SELECT id, name, state, country, code, description,
                         image_url, image_public_id, is_active, created_at
                  FROM cities WHERE 1=1`;
-    const params: any[] = [];
+    const params: (string | number)[] = [];
 
     if (activeOnly) query += " AND is_active = 1";
     if (search) {
@@ -131,7 +156,7 @@ export async function GET(request: NextRequest) {
     }
     query += " ORDER BY name ASC";
 
-    const [rows] = await pool.query(query, params);
+    const [rows] = await pool.query<CityRow[]>(query, params);
 
     return NextResponse.json(
       { cities: rows },
@@ -142,11 +167,12 @@ export async function GET(request: NextRequest) {
         },
       }
     );
-  } catch (err: any) {
-    if (err.status) {
+  } catch (err: unknown) {
+    const httpError = getHttpErrorDetails(err);
+    if (httpError) {
       return NextResponse.json(
-        { error: err.message },
-        { status: err.status }
+        { error: httpError.message },
+        { status: httpError.status }
       );
     }
     console.error("Get cities error:", err);
@@ -187,18 +213,18 @@ export async function POST(request: NextRequest) {
       is_active,
     } = parsed.data;
 
-    const [existing] = await pool.query(
+    const [existing] = await pool.query<IdRow[]>(
       "SELECT id FROM cities WHERE name = ? AND (state = ? OR (state IS NULL AND ? IS NULL))",
       [name, norm(state), norm(state)]
     );
-    if ((existing as any[]).length > 0) {
+    if (existing.length > 0) {
       return NextResponse.json(
         { error: "City already exists in this state" },
         { status: 409 }
       );
     }
 
-    const [result] = await pool.query(
+    const [result] = await pool.query<ResultSetHeader>(
       `INSERT INTO cities
          (name, state, country, code, description, image_url, image_public_id, is_active)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -214,10 +240,9 @@ export async function POST(request: NextRequest) {
       ]
     );
 
-    const insertResult = result as any;
-    const [newCity] = await pool.query(
+    const [newCity] = await pool.query<CityRow[]>(
       "SELECT * FROM cities WHERE id = ?",
-      [insertResult.insertId]
+      [result.insertId]
     );
 
     // Revalidate public website
@@ -233,7 +258,7 @@ export async function POST(request: NextRequest) {
       },
       action: "create",
       entityType: "city",
-      entityId: insertResult.insertId,
+      entityId: result.insertId,
       entityName: name,
       changes: {
         name,
@@ -250,15 +275,16 @@ export async function POST(request: NextRequest) {
       {
         success: true,
         message: "City created successfully",
-        city: (newCity as any[])[0],
+        city: newCity[0],
       },
       { status: 201 }
     );
-  } catch (err: any) {
-    if (err.status) {
+  } catch (err: unknown) {
+    const httpError = getHttpErrorDetails(err);
+    if (httpError) {
       return NextResponse.json(
-        { error: err.message },
-        { status: err.status }
+        { error: httpError.message },
+        { status: httpError.status }
       );
     }
     console.error("Create city error:", err);

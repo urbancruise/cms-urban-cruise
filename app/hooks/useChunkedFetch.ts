@@ -2,13 +2,26 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-interface ChunkedFetchOptions<T> {
+interface ChunkedFetchOptions {
   endpoint: string;
   params?: Record<string, string | number | undefined>;
   pageSize?: number;
   dataKey: string;
   totalKey?: string;
   enabled?: boolean;
+}
+
+function isAbortError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "name" in error &&
+    error.name === "AbortError"
+  );
+}
+
+function getErrorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 export function useChunkedFetch<T>({
@@ -18,7 +31,7 @@ export function useChunkedFetch<T>({
   dataKey,
   totalKey = "total",
   enabled = true,
-}: ChunkedFetchOptions<T>) {
+}: ChunkedFetchOptions) {
   const [items, setItems] = useState<T[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0);
@@ -49,39 +62,49 @@ export function useChunkedFetch<T>({
   useEffect(() => {
     if (!enabled) return;
     abortRef.current?.abort();
-    abortRef.current = new AbortController();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const timer = setTimeout(() => {
+      setItems([]);
+      setPage(0);
+      setHasMore(true);
+      setInitialLoading(true);
+      setError("");
 
-    setItems([]);
-    setPage(0);
-    setHasMore(true);
-    setInitialLoading(true);
-    setError("");
+      void (async () => {
+        try {
+          setLoading(true);
+          const res = await fetch(buildUrl(0), {
+            cache: "no-store",
+            signal: controller.signal,
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Failed to load");
 
-    (async () => {
-      try {
-        setLoading(true);
-        const res = await fetch(buildUrl(0), {
-          cache: "no-store",
-          signal: abortRef.current!.signal,
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Failed to load");
+          const chunk: T[] = data[dataKey] || [];
+          const totalCount = Number(data[totalKey]) || chunk.length;
 
-        const chunk: T[] = data[dataKey] || [];
-        const totalCount = Number(data[totalKey]) || chunk.length;
+          setItems(chunk);
+          setTotal(totalCount);
+          setHasMore(chunk.length === pageSize && chunk.length < totalCount);
+        } catch (error) {
+          if (!controller.signal.aborted && !isAbortError(error)) {
+            setError(getErrorMessage(error));
+          }
+        } finally {
+          if (!controller.signal.aborted) {
+            setInitialLoading(false);
+            setLoading(false);
+          }
+        }
+      })();
+    }, 0);
 
-        setItems(chunk);
-        setTotal(totalCount);
-        setHasMore(chunk.length === pageSize && chunk.length < totalCount);
-      } catch (e: any) {
-        if (e.name !== "AbortError") setError(e.message);
-      } finally {
-        setInitialLoading(false);
-        setLoading(false);
-      }
-    })();
-
-    return () => abortRef.current?.abort();
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+      if (abortRef.current === controller) abortRef.current = null;
+    };
   }, [buildUrl, enabled, dataKey, pageSize, totalKey]);
 
   const loadMore = useCallback(async () => {
@@ -97,8 +120,8 @@ export function useChunkedFetch<T>({
       setItems((prev) => [...prev, ...chunk]);
       setPage(nextPage);
       setHasMore(chunk.length === pageSize);
-    } catch (e: any) {
-      setError(e.message);
+    } catch (error) {
+      setError(getErrorMessage(error));
     } finally {
       setLoading(false);
     }
@@ -122,8 +145,8 @@ export function useChunkedFetch<T>({
         setItems(chunk);
         setTotal(totalCount);
         setHasMore(chunk.length === pageSize && chunk.length < totalCount);
-      } catch (e: any) {
-        setError(e.message);
+      } catch (error) {
+        setError(getErrorMessage(error));
       } finally {
         setInitialLoading(false);
         setLoading(false);

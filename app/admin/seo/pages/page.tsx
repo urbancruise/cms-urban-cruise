@@ -4,6 +4,8 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import useSWR from "swr";
 import { fetcher } from "@/lib/swr-config";
 import { api } from "@/lib/api";
+import { getErrorMessage } from "@/lib/error-message";
+import { isJsonValue, type JsonValue } from "@/lib/json";
 import {
   MdOutlineAdd,
   MdOutlineEdit,
@@ -15,7 +17,6 @@ import {
   MdOutlineDescription,
   MdOutlineWarning,
   MdOutlineCheckCircle,
-  MdOutlineTune,
   MdOutlineInfo,
   MdOutlineShare,
   MdOutlineCode,
@@ -153,7 +154,7 @@ interface SeoPage {
   twitter_image: string | null;
   twitter_title: string | null;
   twitter_description: string | null;
-  schema_json: any | null;
+  schema_json: unknown;
   seo_score: number;
   updated_at: string;
 }
@@ -178,8 +179,8 @@ interface WebsiteBlogsResponse {
 // ============================================================
 // Schema helpers
 // ============================================================
-function formatSchemaForEditor(schema: any): string {
-  if (!schema) return "";
+function formatSchemaForEditor(schema: unknown): string {
+  if (!schema || !isJsonValue(schema)) return "";
 
   if (Array.isArray(schema)) {
     return schema
@@ -187,10 +188,10 @@ function formatSchemaForEditor(schema: any): string {
       .join("\n\n---\n\n");
   }
 
-  return JSON.stringify(schema, null, 2);
+  return JSON.stringify(schema, null, 2) ?? "";
 }
 
-function parseSchemaFromEditor(text: string): any[] | null {
+function parseSchemaFromEditor(text: string): JsonValue[] | null {
   const trimmed = text.trim();
   if (!trimmed) return null;
 
@@ -199,12 +200,14 @@ function parseSchemaFromEditor(text: string): any[] | null {
     .map((b) => b.trim())
     .filter(Boolean);
 
-  const parsed: any[] = [];
+  const parsed: JsonValue[] = [];
   for (let i = 0; i < parts.length; i++) {
     try {
-      parsed.push(JSON.parse(parts[i]));
-    } catch (err: any) {
-      throw new Error(`Block #${i + 1}: ${err.message}`);
+      const parsedValue: unknown = JSON.parse(parts[i]);
+      if (!isJsonValue(parsedValue)) throw new Error("Unsupported JSON value");
+      parsed.push(parsedValue);
+    } catch (error) {
+      throw new Error(`Block #${i + 1}: ${getErrorMessage(error)}`);
     }
   }
   return parsed.length > 0 ? parsed : null;
@@ -223,6 +226,8 @@ function scoreTone(score: number): {
 // ============================================================
 // Page
 // ============================================================
+const EMPTY_PAGES: SeoPage[] = [];
+
 export default function SeoPagesPage() {
   const [cityFilter, setCityFilter] = useState<string>("");
   const [typeFilter, setTypeFilter] = useState<string>("");
@@ -292,7 +297,7 @@ export default function SeoPagesPage() {
     total: number;
   }>(pagesKey, fetcher, { keepPreviousData: true });
 
-  const pages = data?.pages || [];
+  const pages = data?.pages ?? EMPTY_PAGES;
 
   const needsAttention = useMemo(
     () =>
@@ -321,19 +326,23 @@ export default function SeoPagesPage() {
       await api(`/api/admin/seo/pages/${page.id}`, { method: "DELETE" });
       await mutate();
       showToast("success", "SEO entry deleted");
-    } catch (e: any) {
-      showToast("error", e.message);
+    } catch (error) {
+      showToast("error", getErrorMessage(error));
     }
   };
 
-  const getTitleStatus = (page: SeoPage) => {
+  const getTitleStatus = (
+    page: SeoPage
+  ): { color: "rose" | "amber" | "emerald"; label: string } => {
     const len = page.meta_title?.length || 0;
     if (len === 0) return { color: "rose", label: "Missing" };
     if (len > 60) return { color: "amber", label: `${len} chars` };
     return { color: "emerald", label: `${len} chars` };
   };
 
-  const getDescStatus = (page: SeoPage) => {
+  const getDescStatus = (
+    page: SeoPage
+  ): { color: "rose" | "amber" | "emerald"; label: string } => {
     const len = page.meta_description?.length || 0;
     if (len === 0) return { color: "rose", label: "Missing" };
     if (len > 160) return { color: "amber", label: `${len} chars` };
@@ -730,7 +739,7 @@ export default function SeoPagesPage() {
                         </div>
                         <span
                           className={`inline-block mt-1 text-[10px] px-1.5 py-0.5 rounded-full font-medium ${badgeClass(
-                            titleStatus.color as any
+                            titleStatus.color
                           )}`}
                         >
                           {titleStatus.label}
@@ -749,7 +758,7 @@ export default function SeoPagesPage() {
                         </div>
                         <span
                           className={`inline-block mt-1 text-[10px] px-1.5 py-0.5 rounded-full font-medium ${badgeClass(
-                            descStatus.color as any
+                            descStatus.color
                           )}`}
                         >
                           {descStatus.label}
@@ -961,8 +970,28 @@ function SeoPageModal({
   const [faviconError, setFaviconError] = useState(false);
   const [selectedBlogId, setSelectedBlogId] = useState("");
 
-  const set = (key: string, value: any) =>
-    setFormData((prev) => ({ ...prev, [key]: value }));
+  const set = <Key extends keyof typeof formData>(
+    key: Key,
+    value: (typeof formData)[Key]
+  ) => setFormData((prev) => ({ ...prev, [key]: value }));
+  const getAutoPathFields = (cityId: string, pageType: string) => {
+    if (isEdit) return {};
+    const city = cities.find((item) => String(item.id) === cityId);
+    if (!city) return {};
+
+    const citySlug = slugify(city.name);
+    if (isVehiclePageType(pageType)) {
+      const vehicleSlug = pageType.replace("vehicle:", "");
+      return {
+        page_path: `/${citySlug}/vehicles/${vehicleSlug}`,
+        slug: vehicleSlug,
+      };
+    }
+    if (pageType === "home") {
+      return { page_path: `/${citySlug}`, slug: "home" };
+    }
+    return {};
+  };
   const isBlog = formData.page_type === "blog";
   const selectedCity = cities.find(
     (city) => String(city.id) === formData.city_id
@@ -1026,7 +1055,7 @@ function SeoPageModal({
       page_type: value,
       ...(value === "blog"
         ? { page_path: "", slug: "", page_title: "" }
-        : {}),
+        : getAutoPathFields(prev.city_id, value)),
     }));
     if (value === "blog") setSelectedBlogId("");
     setPageTypeOpen(false);
@@ -1034,47 +1063,17 @@ function SeoPageModal({
     setExpandedVehicleGroup(null);
   };
 
-  // Auto-fill page_path + slug when city + type changes (create only)
-  useEffect(() => {
-    if (isEdit) return;
-
-    const cityObj = cities.find((c) => String(c.id) === formData.city_id);
-    if (!cityObj) return;
-
-    const citySlug = slugify(cityObj.name);
-    let newPath = "";
-    let newSlug = "";
-
-    if (isVehiclePageType(formData.page_type)) {
-      const vehicleSlug = formData.page_type.replace("vehicle:", "");
-      newPath = `/${citySlug}/vehicles/${vehicleSlug}`;
-      newSlug = vehicleSlug;
-    } else if (formData.page_type === "home") {
-      newPath = `/${citySlug}`;
-      newSlug = "home";
-    } else {
-      return;
-    }
-
-    setFormData((prev) => ({
-      ...prev,
-      page_path: newPath,
-      slug: newSlug,
-    }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [formData.city_id, formData.page_type]);
-
   const handleSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault();
     setSaving(true);
     setError("");
 
-    let parsedSchema: any[] | null = null;
+    let parsedSchema: JsonValue[] | null = null;
     try {
       parsedSchema = parseSchemaFromEditor(formData.schema_text);
-    } catch (err: any) {
+    } catch (error) {
       setActiveTab("schema");
-      setError(err.message);
+      setError(getErrorMessage(error));
       setSaving(false);
       return;
     }
@@ -1136,8 +1135,8 @@ function SeoPageModal({
       await api(url, { method, body: payload });
 
       onSaved();
-    } catch (e: any) {
-      setError(e.message);
+    } catch (error) {
+      setError(getErrorMessage(error));
     } finally {
       setSaving(false);
     }
@@ -1236,7 +1235,7 @@ function SeoPageModal({
                         city_id: e.target.value,
                         ...(prev.page_type === "blog"
                           ? { page_path: "", slug: "", page_title: "" }
-                          : {}),
+                          : getAutoPathFields(e.target.value, prev.page_type)),
                       }));
                       setSelectedBlogId("");
                     }}

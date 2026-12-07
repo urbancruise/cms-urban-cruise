@@ -1,11 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
-import type { ResultSetHeader } from "mysql2";
+import type { ResultSetHeader, RowDataPacket } from "mysql2";
 import pool from "@/lib/db";
 import { env } from "@/lib/env";
 import { requireSeoAccess } from "@/lib/auth-guard";
 import { respondError } from "@/lib/api-error";
 import { HttpError } from "@/lib/http-error";
 import { rateLimit } from "@/lib/rate-limit";
+
+interface InternalLinkRow extends RowDataPacket {
+  id: number;
+  source_path: string;
+  target_path: string;
+  anchor_text: string | null;
+  is_broken: number | boolean;
+  last_checked_at: string | Date | null;
+  created_at: string | Date;
+}
 
 export async function GET(request: NextRequest) {
   try {
@@ -15,12 +25,12 @@ export async function GET(request: NextRequest) {
 
     const broken = new URL(request.url).searchParams.get("broken") === "true";
     const where = broken ? "WHERE is_broken = 1" : "";
-    const [rows] = (await pool.query(
+    const [rows] = await pool.query<InternalLinkRow[]>(
       `SELECT * FROM seo_internal_links
        ${where}
        ORDER BY COALESCE(last_checked_at, created_at) DESC, id DESC
        LIMIT 500`
-    )) as any;
+    );
     return NextResponse.json({ links: rows, total: rows.length });
   } catch (err) {
     return respondError(err, "GET /api/admin/seo/internal-links");

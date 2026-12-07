@@ -3,6 +3,7 @@
 // POST /api/admin/seo/pages    — create new SEO page
 // ============================================================
 import { NextRequest, NextResponse } from "next/server";
+import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import pool from "@/lib/db";
 import { logActivity } from "@/lib/activity";
 import { rateLimit } from "@/lib/rate-limit";
@@ -10,6 +11,30 @@ import { requireSeoAccess } from "@/lib/auth-guard";
 import { respondError } from "@/lib/api-error";
 import { revalidateWebsite } from "@/lib/revalidate";
 import { calculateSeoScore } from "@/lib/seo-score";
+
+interface SeoPageRow extends RowDataPacket {
+  id: number;
+  city_id: number | null;
+  city_name?: string | null;
+  page_path: string;
+  slug: string | null;
+  page_type: string;
+  is_indexable: number | boolean;
+  secondary_keywords: string | string[] | null;
+  schema_json: string | object | null;
+  content_json: string | object | null;
+  meta_title: string | null;
+  meta_description: string | null;
+  updated_at: string | Date;
+}
+
+interface CountRow extends RowDataPacket {
+  total: number | string;
+}
+
+interface IdRow extends RowDataPacket {
+  id: number;
+}
 
 // ============================================================
 // GET — list all SEO pages with filters
@@ -30,7 +55,7 @@ export async function GET(request: NextRequest) {
     const offset = Math.max(Number(searchParams.get("offset")) || 0, 0);
 
     const where: string[] = ["1=1"];
-    const params: any[] = [];
+    const params: (number | string)[] = [];
 
     if (cityId) {
       where.push("sp.city_id = ?");
@@ -55,7 +80,7 @@ export async function GET(request: NextRequest) {
 
     const whereClause = where.join(" AND ");
 
-    const [rows] = (await pool.query(
+    const [rows] = await pool.query<SeoPageRow[]>(
       `SELECT
          sp.*,
          c.name AS city_name
@@ -65,16 +90,16 @@ export async function GET(request: NextRequest) {
        ORDER BY sp.updated_at DESC
        LIMIT ${limit} OFFSET ${offset}`,
       params
-    )) as any;
+    );
 
-    const [countRows] = (await pool.query(
+    const [countRows] = await pool.query<CountRow[]>(
       `SELECT COUNT(*) AS total
        FROM seo_pages sp
        WHERE ${whereClause}`,
       params
-    )) as any;
+    );
 
-    const pages = (rows as any[]).map((r) => ({
+    const pages = rows.map((r) => ({
       ...r,
       is_indexable: Boolean(r.is_indexable),
       secondary_keywords:
@@ -93,7 +118,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       pages,
-      total: Number((countRows as any[])[0]?.total) || 0,
+      total: Number(countRows[0]?.total) || 0,
       limit,
       offset,
     });
@@ -155,11 +180,11 @@ export async function POST(request: NextRequest) {
     }
 
     // Uniqueness guard for page_path
-    const [existing] = (await pool.query(
+    const [existing] = await pool.query<IdRow[]>(
       "SELECT id FROM seo_pages WHERE page_path = ? LIMIT 1",
       [page_path]
-    )) as any;
-    if ((existing as any[]).length > 0) {
+    );
+    if (existing.length > 0) {
       return NextResponse.json(
         { error: `An SEO entry already exists for ${page_path}` },
         { status: 409 }
@@ -177,7 +202,7 @@ export async function POST(request: NextRequest) {
       is_indexable: is_indexable !== false,
     });
 
-    const [result] = await pool.query(
+    const [result] = await pool.query<ResultSetHeader>(
       `INSERT INTO seo_pages
        (city_id, page_path, slug, page_type,
         page_title, favicon_url,
@@ -228,7 +253,7 @@ export async function POST(request: NextRequest) {
       ]
     );
 
-    const insertId = (result as any).insertId;
+    const insertId = result.insertId;
 
     // ─── Fire revalidation on the public website ───
     await revalidateWebsite({

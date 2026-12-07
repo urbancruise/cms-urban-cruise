@@ -4,6 +4,8 @@ import { useState, useMemo } from "react";
 import useSWR from "swr";
 import { fetcher } from "@/lib/swr-config";
 import { api } from "@/lib/api";
+import { getErrorMessage } from "@/lib/error-message";
+import { isJsonValue, type JsonValue } from "@/lib/json";
 import {
   MdOutlineDataObject,
   MdOutlineAdd,
@@ -21,7 +23,7 @@ interface Schema {
   city_id: number | null;
   page_path: string | null;
   schema_type: string;
-  schema_json: any;
+  schema_json: unknown;
   is_active: boolean;
   updated_at: string;
 }
@@ -48,6 +50,8 @@ const TYPE_ICONS: Record<string, string> = {
   review: "⭐",
 };
 
+const EMPTY_SCHEMAS: Schema[] = [];
+
 export default function SeoSchemaPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editing, setEditing] = useState<Schema | null>(null);
@@ -61,7 +65,7 @@ export default function SeoSchemaPage() {
     fetcher
   );
 
-  const schemas = data?.schemas || [];
+  const schemas = data?.schemas ?? EMPTY_SCHEMAS;
 
   const grouped = useMemo(() => {
     const map: Record<string, Schema[]> = {};
@@ -83,8 +87,8 @@ export default function SeoSchemaPage() {
       await api(`/api/admin/seo/schema/${id}`, { method: "DELETE" });
       await mutate();
       showToast("success", "Schema deleted");
-    } catch (e: any) {
-      showToast("error", e.message);
+    } catch (error) {
+      showToast("error", getErrorMessage(error));
     }
   };
 
@@ -227,9 +231,10 @@ function SchemaModal({
     schema_type: schema?.schema_type || "organization",
     page_path: schema?.page_path || "",
     is_active: schema?.is_active ?? true,
-    json_text: schema?.schema_json
-      ? JSON.stringify(schema.schema_json, null, 2)
-      : getTemplate("organization"),
+    json_text:
+      schema?.schema_json && isJsonValue(schema.schema_json)
+        ? JSON.stringify(schema.schema_json, null, 2) ?? getTemplate("organization")
+        : getTemplate("organization"),
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -240,11 +245,13 @@ function SchemaModal({
     setError("");
     setJsonError("");
 
-    let parsed: any;
+    let parsed: JsonValue;
     try {
-      parsed = JSON.parse(form.json_text);
-    } catch (err: any) {
-      setJsonError("Invalid JSON: " + err.message);
+      const value: unknown = JSON.parse(form.json_text);
+      if (!isJsonValue(value)) throw new Error("Unsupported JSON value");
+      parsed = value;
+    } catch (error) {
+      setJsonError("Invalid JSON: " + getErrorMessage(error));
       return;
     }
 
@@ -265,8 +272,8 @@ function SchemaModal({
         body: payload,
       });
       onSaved();
-    } catch (e: any) {
-      setError(e.message);
+    } catch (error) {
+      setError(getErrorMessage(error));
     } finally {
       setSaving(false);
     }
@@ -377,7 +384,7 @@ function SchemaModal({
 }
 
 function getTemplate(type: string): string {
-  const base: Record<string, any> = {
+  const base: Record<string, JsonValue> = {
     organization: {
       "@context": "https://schema.org",
       "@type": "Organization",

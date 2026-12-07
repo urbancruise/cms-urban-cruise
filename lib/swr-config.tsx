@@ -20,7 +20,7 @@ export const fetcher = async (url: string) => {
     } catch {
       // ignore
     }
-    const err: any = new Error(message);
+    const err = new Error(message) as Error & { status: number };
     err.status = res.status;
     throw err;
   }

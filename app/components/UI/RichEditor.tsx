@@ -2,24 +2,39 @@
 
 import { useEffect, useRef, useState } from "react";
 import type EditorJS from "@editorjs/editorjs";
+import type { OutputData, ToolConstructable } from "@editorjs/editorjs";
 import { api } from "@/lib/api";
+import { getErrorMessage } from "@/lib/error-message";
 
 interface RichEditorProps {
-  value: any;
-  onChange: (data: any) => void;
+  value: unknown;
+  onChange: (data: OutputData) => void;
   placeholder?: string;
   readOnly?: boolean;
   minHeight?: number;
 }
 
-function normalizeValue(value: any) {
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isOutputData(value: unknown): value is OutputData {
+  return (
+    isRecord(value) &&
+    Array.isArray(value.blocks) &&
+    value.blocks.every(
+      (block) =>
+        isRecord(block) &&
+        typeof block.type === "string" &&
+        isRecord(block.data)
+    )
+  );
+}
+
+function normalizeValue(value: unknown): OutputData | undefined {
   if (!value) return undefined;
 
-  if (
-    typeof value === "object" &&
-    Array.isArray(value.blocks) &&
-    typeof value.time === "number"
-  ) {
+  if (isOutputData(value)) {
     return value;
   }
 
@@ -49,7 +64,10 @@ export default function RichEditor({
   const editorRef = useRef<EditorJS | null>(null);
   const [ready, setReady] = useState(false);
   const onChangeRef = useRef(onChange);
-  onChangeRef.current = onChange;
+
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  }, [onChange]);
 
   useEffect(() => {
     let destroyed = false;
@@ -100,29 +118,29 @@ export default function RichEditor({
 
         tools: {
           header: {
-            class: Header as any,
+            class: Header as ToolConstructable,
             inlineToolbar: true,
             config: { levels: [1, 2, 3, 4, 5, 6], defaultLevel: 2 },
           },
           list: {
-            class: List as any,
+            class: List as ToolConstructable,
             inlineToolbar: true,
           },
           paragraph: {
-            class: Paragraph as any,
+            class: Paragraph as ToolConstructable,
             inlineToolbar: true,
           },
           checklist: {
-            class: Checklist as any,
+            class: Checklist as ToolConstructable,
             inlineToolbar: true,
           },
           quote: {
-            class: Quote as any,
+            class: Quote as ToolConstructable,
             inlineToolbar: true,
           },
-          delimiter: Delimiter as any,
+          delimiter: Delimiter as ToolConstructable,
           embed: {
-            class: Embed as any,
+            class: Embed as ToolConstructable,
             config: {
               services: {
                 youtube: true,
@@ -132,7 +150,7 @@ export default function RichEditor({
             },
           },
           image: {
-            class: ImageTool as any,
+            class: ImageTool as ToolConstructable,
             config: {
               uploader: {
                 // ✅ CSRF-aware + FormData mode
@@ -152,10 +170,10 @@ export default function RichEditor({
                       success: 1,
                       file: { url: data.url },
                     };
-                  } catch (err: any) {
+                  } catch (err: unknown) {
                     return {
                       success: 0,
-                      message: err.message || "Upload failed",
+                      message: getErrorMessage(err, "Upload failed"),
                     };
                   }
                 },
@@ -163,16 +181,16 @@ export default function RichEditor({
             },
           },
           table: {
-            class: Table as any,
+            class: Table as ToolConstructable,
             inlineToolbar: true,
           },
-          code: CodeTool as any,
+          code: CodeTool as ToolConstructable,
           Marker: {
-            class: Marker as any,
+            class: Marker as ToolConstructable,
             shortcut: "CMD+SHIFT+M",
           },
           inlineCode: {
-            class: InlineCode as any,
+            class: InlineCode as ToolConstructable,
             shortcut: "CMD+SHIFT+C",
           },
         },
@@ -220,7 +238,8 @@ export default function RichEditor({
       .save()
       .then((current) => {
         const normalized = normalizeValue(value);
-        if (JSON.stringify(current) === JSON.stringify(normalized || current)) {
+        if (!normalized) return;
+        if (JSON.stringify(current) === JSON.stringify(normalized)) {
           return;
         }
         return editor.render(normalized);

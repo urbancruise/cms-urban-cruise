@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CHUNKED_CACHE_MAX_ENTRIES } from "./constants";
 
-interface ChunkedOptions<T> {
+interface ChunkedOptions {
   endpoint: string;
   params?: Record<string, string | number | undefined>;
   pageSize?: number;
@@ -13,9 +13,22 @@ interface ChunkedOptions<T> {
 }
 
 interface CacheEntry {
-  items: any[];
+  items: unknown[];
   total: number;
   ts: number;
+}
+
+function isAbortError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "name" in error &&
+    error.name === "AbortError"
+  );
+}
+
+function getErrorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 const cache = new Map<string, CacheEntry>();
@@ -26,7 +39,7 @@ function cacheGet(key: string): CacheEntry | undefined {
   return hit;
 }
 
-function cacheSet(key: string, items: any[], total: number) {
+function cacheSet(key: string, items: unknown[], total: number) {
   cache.set(key, { items, total, ts: Date.now() });
 
   if (cache.size > CHUNKED_CACHE_MAX_ENTRIES) {
@@ -50,7 +63,7 @@ export function useChunkedSWR<T>({
   dataKey,
   totalKey = "total",
   enabled = true,
-}: ChunkedOptions<T>) {
+}: ChunkedOptions) {
   const [items, setItems] = useState<T[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0);
@@ -94,73 +107,78 @@ export function useChunkedSWR<T>({
   // First page (respects tab visibility + cache)
   // ============================================================
   useEffect(() => {
-    const requestId = ++requestIdRef.current;
-    abortPendingRequest();
+    const timer = setTimeout(() => {
+      const requestId = ++requestIdRef.current;
+      abortPendingRequest();
 
-    if (!enabled || (typeof document !== "undefined" && document.hidden)) {
-      setLoading(false);
-      setInitialLoading(false);
-      return invalidatePendingRequests;
-    }
-
-    const cached = cacheGet(cacheKey);
-    if (cached) {
-      setItems(cached.items as T[]);
-      setTotal(cached.total);
-      setHasMore(cached.items.length === pageSize && cached.items.length < cached.total);
-      setLoading(false);
-      setInitialLoading(false);
-      return invalidatePendingRequests;
-    }
-
-    const controller = new AbortController();
-    abortRef.current = controller;
-
-    setItems([]);
-    setPage(0);
-    setHasMore(true);
-    setInitialLoading(true);
-    setError("");
-
-    (async () => {
-      try {
-        setLoading(true);
-        const res = await fetch(buildUrl(0), {
-          cache: "default",
-          signal: controller.signal,
-        });
-        if (!res.ok) {
-          const err = await res.json().catch(() => ({}));
-          throw new Error(err.error || `HTTP ${res.status}`);
-        }
-        const data = await res.json();
-        if (controller.signal.aborted || requestId !== requestIdRef.current) return;
-
-        const chunk: T[] = data[dataKey] || [];
-        const totalCount = Number(data[totalKey]) || chunk.length;
-
-        setItems(chunk);
-        setTotal(totalCount);
-        setHasMore(chunk.length === pageSize && chunk.length < totalCount);
-        cacheSet(cacheKey, chunk, totalCount);
-      } catch (e: any) {
-        if (
-          !controller.signal.aborted &&
-          requestId === requestIdRef.current &&
-          e.name !== "AbortError"
-        ) {
-          setError(e.message);
-        }
-      } finally {
-        if (!controller.signal.aborted && requestId === requestIdRef.current) {
-          setInitialLoading(false);
-          setLoading(false);
-          if (abortRef.current === controller) abortRef.current = null;
-        }
+      if (!enabled || (typeof document !== "undefined" && document.hidden)) {
+        setLoading(false);
+        setInitialLoading(false);
+        return;
       }
-    })();
 
-    return invalidatePendingRequests;
+      const cached = cacheGet(cacheKey);
+      if (cached) {
+        setItems(cached.items as T[]);
+        setTotal(cached.total);
+        setHasMore(cached.items.length === pageSize && cached.items.length < cached.total);
+        setLoading(false);
+        setInitialLoading(false);
+        return;
+      }
+
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      setItems([]);
+      setPage(0);
+      setHasMore(true);
+      setInitialLoading(true);
+      setError("");
+
+      void (async () => {
+        try {
+          setLoading(true);
+          const res = await fetch(buildUrl(0), {
+            cache: "default",
+            signal: controller.signal,
+          });
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.error || `HTTP ${res.status}`);
+          }
+          const data = await res.json();
+          if (controller.signal.aborted || requestId !== requestIdRef.current) return;
+
+          const chunk: T[] = data[dataKey] || [];
+          const totalCount = Number(data[totalKey]) || chunk.length;
+
+          setItems(chunk);
+          setTotal(totalCount);
+          setHasMore(chunk.length === pageSize && chunk.length < totalCount);
+          cacheSet(cacheKey, chunk, totalCount);
+        } catch (error) {
+          if (
+            !controller.signal.aborted &&
+            requestId === requestIdRef.current &&
+            !isAbortError(error)
+          ) {
+            setError(getErrorMessage(error));
+          }
+        } finally {
+          if (!controller.signal.aborted && requestId === requestIdRef.current) {
+            setInitialLoading(false);
+            setLoading(false);
+            if (abortRef.current === controller) abortRef.current = null;
+          }
+        }
+      })();
+    }, 0);
+
+    return () => {
+      clearTimeout(timer);
+      invalidatePendingRequests();
+    };
   }, [
     abortPendingRequest,
     invalidatePendingRequests,
@@ -196,13 +214,13 @@ export function useChunkedSWR<T>({
       setItems((prev) => [...prev, ...chunk]);
       setPage(nextPage);
       setHasMore(chunk.length === pageSize);
-    } catch (e: any) {
+    } catch (error) {
       if (
         !controller.signal.aborted &&
         requestId === requestIdRef.current &&
-        e.name !== "AbortError"
+        !isAbortError(error)
       ) {
-        setError(e.message);
+        setError(getErrorMessage(error));
       }
     } finally {
       if (!controller.signal.aborted && requestId === requestIdRef.current) {
@@ -241,13 +259,13 @@ export function useChunkedSWR<T>({
         setTotal(totalCount);
         setHasMore(chunk.length === pageSize && chunk.length < totalCount);
         cacheSet(cacheKey, chunk, totalCount);
-      } catch (e: any) {
+      } catch (error) {
         if (
           !controller.signal.aborted &&
           requestId === requestIdRef.current &&
-          e.name !== "AbortError"
+          !isAbortError(error)
         ) {
-          setError(e.message);
+          setError(getErrorMessage(error));
         }
       } finally {
         if (!controller.signal.aborted && requestId === requestIdRef.current) {

@@ -1,9 +1,28 @@
+import { getHttpErrorDetails } from "@/lib/error-message";
 import { NextRequest, NextResponse } from "next/server";
+import type { RowDataPacket } from "mysql2/promise";
 import jwt from "jsonwebtoken";
 import pool from "@/lib/db";
 import { logActivity } from "@/lib/activity";
 import { rateLimit } from "@/lib/rate-limit";
 import { revalidateWebsite } from "@/lib/revalidate";
+
+interface PermissionRow extends RowDataPacket {
+  permissions: string | string[] | null;
+}
+
+interface HomeContentRow extends RowDataPacket {
+  id: number;
+  city_id: number;
+  section_key: string;
+  content: string | object | null;
+  status: string;
+  updated_at: string | Date;
+}
+
+interface CityNameRow extends RowDataPacket {
+  name: string;
+}
 
 // ============================================
 // Auth helpers
@@ -28,23 +47,25 @@ async function requireSiteContentAccess(request: NextRequest) {
     (Array.isArray(decoded.roles) && decoded.roles.includes("admin"));
   if (isAdmin) return decoded;
 
-  const [rows] = (await pool.query(
+  const [rows] = await pool.query<PermissionRow[]>(
     `SELECT r.permissions
      FROM user_roles ur
      JOIN roles r ON r.id = ur.role_id
      WHERE ur.user_id = ? AND r.is_active = 1`,
     [decoded.userId]
-  )) as any;
+  );
 
   const permissionSet = new Set<string>();
-  (rows as any[]).forEach((r) => {
+  rows.forEach((r) => {
     let perms: string[] = [];
     try {
-      perms = Array.isArray(r.permissions)
-        ? r.permissions
-        : typeof r.permissions === "string"
+      const parsed: unknown =
+        typeof r.permissions === "string"
           ? JSON.parse(r.permissions)
-          : [];
+          : r.permissions;
+      perms = Array.isArray(parsed)
+        ? parsed.filter((permission): permission is string => typeof permission === "string")
+        : [];
     } catch {
       perms = [];
     }
@@ -81,23 +102,24 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "city_id is required" }, { status: 400 });
     }
 
-    const [rows] = (await pool.query(
+    const [rows] = await pool.query<HomeContentRow[]>(
       `SELECT id, city_id, section_key, content, status, updated_at
        FROM site_home_content
        WHERE city_id = ?
        ORDER BY section_key ASC`,
       [cityId]
-    )) as any;
+    );
 
-    const sections = (rows as any[]).map((r) => ({
+    const sections = rows.map((r) => ({
       ...r,
       content: typeof r.content === "string" ? JSON.parse(r.content) : r.content,
     }));
 
     return NextResponse.json({ sections });
-  } catch (err: any) {
-    if (err.status) {
-      return NextResponse.json({ error: err.message }, { status: err.status });
+  } catch (err: unknown) {
+    const httpError = getHttpErrorDetails(err);
+    if (httpError) {
+      return NextResponse.json({ error: httpError.message }, { status: httpError.status });
     }
     console.error("[admin/site-content/home GET]", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
@@ -136,11 +158,11 @@ export async function PUT(request: NextRequest) {
     );
 
     // Fetch city slug for revalidation tag
-    const [cityRows] = (await pool.query(
+    const [cityRows] = await pool.query<CityNameRow[]>(
       "SELECT name FROM cities WHERE id = ?",
       [cityId]
-    )) as any;
-    const citySlug = ((cityRows as any[])[0]?.name || "").toLowerCase();
+    );
+    const citySlug = (cityRows[0]?.name || "").toLowerCase();
 
     await revalidateWebsite({
       tags: [`home:${citySlug}`],
@@ -161,9 +183,10 @@ export async function PUT(request: NextRequest) {
     });
 
     return NextResponse.json({ success: true });
-  } catch (err: any) {
-    if (err.status) {
-      return NextResponse.json({ error: err.message }, { status: err.status });
+  } catch (err: unknown) {
+    const httpError = getHttpErrorDetails(err);
+    if (httpError) {
+      return NextResponse.json({ error: httpError.message }, { status: httpError.status });
     }
     console.error("[admin/site-content/home PUT]", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
@@ -196,11 +219,11 @@ export async function DELETE(request: NextRequest) {
       [cityId, sectionKey]
     );
 
-    const [cityRows] = (await pool.query(
+    const [cityRows] = await pool.query<CityNameRow[]>(
       "SELECT name FROM cities WHERE id = ?",
       [cityId]
-    )) as any;
-    const citySlug = ((cityRows as any[])[0]?.name || "").toLowerCase();
+    );
+    const citySlug = (cityRows[0]?.name || "").toLowerCase();
 
     await revalidateWebsite({
       tags: [`home:${citySlug}`],
@@ -208,9 +231,10 @@ export async function DELETE(request: NextRequest) {
     });
 
     return NextResponse.json({ success: true });
-  } catch (err: any) {
-    if (err.status) {
-      return NextResponse.json({ error: err.message }, { status: err.status });
+  } catch (err: unknown) {
+    const httpError = getHttpErrorDetails(err);
+    if (httpError) {
+      return NextResponse.json({ error: httpError.message }, { status: httpError.status });
     }
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }

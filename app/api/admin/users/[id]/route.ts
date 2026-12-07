@@ -1,10 +1,72 @@
 import { NextRequest, NextResponse } from "next/server";
+import type { RowDataPacket } from "mysql2/promise";
 import jwt from "jsonwebtoken";
 import bcrypt from "bcryptjs";
 import pool from "@/lib/db";
 import { logActivity } from "@/lib/activity";
 import { rateLimit } from "@/lib/rate-limit";
 import { parseBody, UserUpdateSchema } from "@/lib/validators";
+
+interface UserRow extends RowDataPacket {
+  id: number;
+  username: string;
+  email: string;
+  full_name: string | null;
+  avatar_url: string | null;
+  role: string | null;
+  role_id: number | null;
+  is_active: number | boolean;
+  created_at?: string | Date;
+  last_login?: string | Date | null;
+  roles?: RoleRow[];
+  role_ids?: number[];
+  cities?: CityRow[];
+  city_ids?: number[];
+  city_permissions?: { city_id: number; permissions: string[] }[];
+}
+
+interface RoleRow extends RowDataPacket {
+  id: number;
+  name?: string;
+  slug: string;
+}
+
+interface CityRow extends RowDataPacket {
+  id: number;
+  name: string;
+  state: string | null;
+  code: string | null;
+}
+
+interface PermissionRow extends RowDataPacket {
+  city_id: number;
+  permission_key: string;
+}
+
+interface UserUpdateRow extends RowDataPacket {
+  id: number;
+  username: string;
+  email: string;
+  full_name: string | null;
+  avatar_url: string | null;
+  role_id: number | null;
+  is_active: number | boolean;
+}
+
+interface ExistingUserRow extends RowDataPacket {
+  id: number;
+  username: string;
+  email?: string;
+  role?: string | null;
+}
+
+function getHttpError(error: unknown): { status: number; message: string } | null {
+  if (typeof error !== "object" || error === null || !("status" in error)) return null;
+  const { status, message } = error as { status?: unknown; message?: unknown };
+  return typeof status === "number" && typeof message === "string"
+    ? { status, message }
+    : null;
+}
 
 // ============================================
 // Auth
@@ -46,43 +108,42 @@ export async function GET(
       return NextResponse.json({ error: "Invalid user ID" }, { status: 400 });
     }
 
-    const [rows] = (await pool.query(
+    const [users] = await pool.query<UserRow[]>(
       `SELECT id, username, email, full_name, avatar_url, role, role_id, is_active, created_at, last_login
        FROM users WHERE id = ?`,
       [userId]
-    )) as any;
+    );
 
-    const users = rows as any[];
     if (users.length === 0) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
 
     // ✅ Parallel fetch of related data
-    const [[roleRows], [cityRows], [permRows]] = (await Promise.all([
-      pool.query(
+    const [[roleRows], [cityRows], [permRows]] = await Promise.all([
+      pool.query<RoleRow[]>(
         `SELECT r.id, r.name, r.slug FROM user_roles ur
          JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = ?`,
         [userId]
-      ) as any,
-      pool.query(
+      ),
+      pool.query<CityRow[]>(
         `SELECT c.id, c.name, c.state, c.code FROM user_cities uc
          JOIN cities c ON c.id = uc.city_id WHERE uc.user_id = ?`,
         [userId]
-      ) as any,
-      pool.query(
+      ),
+      pool.query<PermissionRow[]>(
         `SELECT city_id, permission_key FROM user_city_permissions WHERE user_id = ?`,
         [userId]
-      ) as any,
-    ])) as any;
+      ),
+    ]);
 
     const user = users[0];
     user.roles = roleRows;
-    user.role_ids = (roleRows as any[]).map((r) => r.id);
+    user.role_ids = roleRows.map((r) => r.id);
     user.cities = cityRows;
-    user.city_ids = (cityRows as any[]).map((c) => c.id);
+    user.city_ids = cityRows.map((c) => c.id);
 
     const grouped: Record<number, string[]> = {};
-    (permRows as any[]).forEach((row) => {
+    permRows.forEach((row) => {
       if (!grouped[row.city_id]) grouped[row.city_id] = [];
       grouped[row.city_id].push(row.permission_key);
     });
@@ -100,9 +161,10 @@ export async function GET(
         },
       }
     );
-  } catch (err: any) {
-    if (err.status) {
-      return NextResponse.json({ error: err.message }, { status: err.status });
+  } catch (err: unknown) {
+    const httpError = getHttpError(err);
+    if (httpError) {
+      return NextResponse.json({ error: httpError.message }, { status: httpError.status });
     }
     console.error("Get user error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
@@ -153,12 +215,11 @@ export async function PUT(
     } = parsed.data;
 
     // Load existing user (with avatar_url for diff)
-    const [existingUsers] = await connection.query(
+    const [existingArr] = await connection.query<UserUpdateRow[]>(
       `SELECT id, username, email, full_name, avatar_url, role_id, is_active 
        FROM users WHERE id = ?`,
       [userId]
     );
-    const existingArr = existingUsers as any[];
     if (existingArr.length === 0) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
@@ -166,12 +227,11 @@ export async function PUT(
 
     // Uniqueness checks
     if (username || email) {
-      const [checkUsers] = await connection.query(
+      const [check] = await connection.query<ExistingUserRow[]>(
         `SELECT id, username, email FROM users
          WHERE (username = ? OR email = ?) AND id != ?`,
         [username || "", email || "", userId]
       );
-      const check = checkUsers as any[];
       if (check.length > 0) {
         const c = check[0];
         if (username && c.username === username) {
@@ -190,7 +250,7 @@ export async function PUT(
     }
 
     // Validate roles
-    let validRoles: any[] = [];
+    let validRoles: RoleRow[] = [];
     if (Array.isArray(role_ids)) {
       if (role_ids.length === 0) {
         return NextResponse.json(
@@ -198,11 +258,11 @@ export async function PUT(
           { status: 400 }
         );
       }
-      const [roleRows] = await connection.query(
+      const [roleRows] = await connection.query<RoleRow[]>(
         `SELECT id, slug FROM roles WHERE id IN (?) AND is_active = 1`,
         [role_ids]
       );
-      validRoles = roleRows as any[];
+      validRoles = roleRows;
       if (validRoles.length !== role_ids.length) {
         return NextResponse.json(
           { error: "One or more selected roles are invalid or inactive" },
@@ -214,7 +274,7 @@ export async function PUT(
     await connection.beginTransaction();
     try {
       const fields: string[] = [];
-      const values: any[] = [];
+      const values: (string | number | null)[] = [];
 
       if (username) {
         fields.push("username = ?");
@@ -268,7 +328,7 @@ export async function PUT(
       // Update roles
       if (Array.isArray(role_ids)) {
         await connection.query("DELETE FROM user_roles WHERE user_id = ?", [userId]);
-        const valuesArr = role_ids.map((rid: number) => [userId, rid]);
+        const valuesArr = role_ids.map((rid) => [userId, rid]);
         await connection.query("INSERT INTO user_roles (user_id, role_id) VALUES ?", [
           valuesArr,
         ]);
@@ -302,7 +362,7 @@ export async function PUT(
           ]);
         }
 
-        const permValues: any[] = [];
+        const permValues: (number | string)[][] = [];
         permList.forEach((cp) => {
           (cp.permissions || []).forEach((p) => {
             permValues.push([userId, cp.city_id, p]);
@@ -319,36 +379,37 @@ export async function PUT(
       await connection.commit();
 
       // ✅ Fetch updated user — MUST include avatar_url
-      const [rows] = await connection.query(
+      const [rows] = await connection.query<UserRow[]>(
         `SELECT id, username, email, full_name, avatar_url, role, role_id, is_active, created_at, last_login
          FROM users WHERE id = ?`,
         [userId]
       );
-      const [roleRows] = await connection.query(
+      const [roleRows] = await connection.query<RoleRow[]>(
         `SELECT r.id, r.name, r.slug FROM user_roles ur
          JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = ?`,
         [userId]
       );
-      const [cityRows] = await connection.query(
+      const [cityRows] = await connection.query<CityRow[]>(
         `SELECT c.id, c.name, c.state, c.code FROM user_cities uc
          JOIN cities c ON c.id = uc.city_id WHERE uc.user_id = ?`,
         [userId]
       );
-      const [permRows] = await connection.query(
+      const [permRows] = await connection.query<PermissionRow[]>(
         `SELECT city_id, permission_key FROM user_city_permissions WHERE user_id = ?`,
         [userId]
       );
 
-      const updated = (rows as any[])[0];
+      const updated = rows[0];
+      if (!updated) throw new Error("Updated user could not be loaded");
       console.log("[PUT user] Updated user avatar_url:", updated.avatar_url);
 
       updated.roles = roleRows;
-      updated.role_ids = (roleRows as any[]).map((r) => r.id);
+      updated.role_ids = roleRows.map((r) => r.id);
       updated.cities = cityRows;
-      updated.city_ids = (cityRows as any[]).map((c) => c.id);
+      updated.city_ids = cityRows.map((c) => c.id);
 
       const grouped: Record<number, string[]> = {};
-      (permRows as any[]).forEach((row) => {
+      permRows.forEach((row) => {
         if (!grouped[row.city_id]) grouped[row.city_id] = [];
         grouped[row.city_id].push(row.permission_key);
       });
@@ -395,9 +456,10 @@ export async function PUT(
       await connection.rollback();
       throw txErr;
     }
-  } catch (err: any) {
-    if (err.status) {
-      return NextResponse.json({ error: err.message }, { status: err.status });
+  } catch (err: unknown) {
+    const httpError = getHttpError(err);
+    if (httpError) {
+      return NextResponse.json({ error: httpError.message }, { status: httpError.status });
     }
     console.error("Update user error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
@@ -424,11 +486,10 @@ export async function DELETE(
       return NextResponse.json({ error: "Invalid user ID" }, { status: 400 });
     }
 
-    const [existingUsers] = await pool.query(
+    const [existing] = await pool.query<ExistingUserRow[]>(
       "SELECT id, username, role FROM users WHERE id = ?",
       [userId]
     );
-    const existing = existingUsers as any[];
     if (existing.length === 0) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
@@ -461,9 +522,10 @@ export async function DELETE(
       success: true,
       message: "User deleted successfully",
     });
-  } catch (err: any) {
-    if (err.status) {
-      return NextResponse.json({ error: err.message }, { status: err.status });
+  } catch (err: unknown) {
+    const httpError = getHttpError(err);
+    if (httpError) {
+      return NextResponse.json({ error: httpError.message }, { status: httpError.status });
     }
     console.error("Delete user error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

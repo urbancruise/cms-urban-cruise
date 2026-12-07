@@ -1,7 +1,13 @@
+import { getHttpErrorDetails } from "@/lib/error-message";
 import { NextRequest, NextResponse } from "next/server";
+import type { RowDataPacket } from "mysql2/promise";
 import jwt from "jsonwebtoken";
 import pool from "@/lib/db";
 import { revalidateWebsite } from "@/lib/revalidate";
+
+interface PermissionRow extends RowDataPacket {
+  permissions: string | string[] | null;
+}
 
 async function requireAuth(request: NextRequest) {
   const token = request.cookies.get("token")?.value;
@@ -19,19 +25,21 @@ async function requireSeoAccess(request: NextRequest) {
     decoded.role === "admin" ||
     (Array.isArray(decoded.roles) && decoded.roles.includes("admin"));
   if (isAdmin) return decoded;
-  const [rows] = (await pool.query(
+  const [rows] = await pool.query<PermissionRow[]>(
     `SELECT r.permissions FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = ? AND r.is_active = 1`,
     [decoded.userId]
-  )) as any;
+  );
   const set = new Set<string>();
-  (rows as any[]).forEach((r) => {
+  rows.forEach((r) => {
     let perms: string[] = [];
     try {
-      perms = Array.isArray(r.permissions)
-        ? r.permissions
-        : typeof r.permissions === "string"
+      const parsed: unknown =
+        typeof r.permissions === "string"
           ? JSON.parse(r.permissions)
-          : [];
+          : r.permissions;
+      perms = Array.isArray(parsed)
+        ? parsed.filter((permission): permission is string => typeof permission === "string")
+        : [];
     } catch {}
     perms.forEach((p) => set.add(p));
   });
@@ -61,9 +69,10 @@ export async function PUT(
     await revalidateWebsite({});
 
     return NextResponse.json({ success: true });
-  } catch (err: any) {
-    if (err.status)
-      return NextResponse.json({ error: err.message }, { status: err.status });
+  } catch (err: unknown) {
+    const httpError = getHttpErrorDetails(err);
+    if (httpError)
+      return NextResponse.json({ error: httpError.message }, { status: httpError.status });
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }
@@ -79,9 +88,10 @@ export async function DELETE(
     await revalidateWebsite({});
 
     return NextResponse.json({ success: true });
-  } catch (err: any) {
-    if (err.status)
-      return NextResponse.json({ error: err.message }, { status: err.status });
+  } catch (err: unknown) {
+    const httpError = getHttpErrorDetails(err);
+    if (httpError)
+      return NextResponse.json({ error: httpError.message }, { status: httpError.status });
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

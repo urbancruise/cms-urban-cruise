@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState } from "react";
 import { MdOutlineCloudUpload, MdOutlineDelete, MdOutlineEdit } from "react-icons/md";
 import { api } from "@/lib/api";
+import { getErrorMessage } from "@/lib/error-message";
 
 interface AvatarUploadProps {
   value?: string | null;
@@ -54,8 +55,8 @@ export default function AvatarUpload({
         );
 
         onChange(data.url, data.publicId);
-      } catch (err: any) {
-        setError(err.message || "Upload failed. Please try again.");
+      } catch (err) {
+        setError(getErrorMessage(err, "Upload failed. Please try again."));
       } finally {
         setUploading(false);
       }
@@ -74,7 +75,7 @@ export default function AvatarUpload({
         method: "DELETE",
       });
       onChange(null, null);
-    } catch (err: any) {
+    } catch (err) {
       console.error(err);
     } finally {
       setUploading(false);

@@ -7,7 +7,6 @@ import { fetcher } from "@/lib/swr-config";
 import { api } from "@/lib/api";
 import {
   CardGridSkeleton,
-  ModalFormSkeleton,
 } from "@/app/components/UI/PageSkeletons";
 import ImageUpload from "@/app/components/UI/ImageUpload";
 import {
@@ -110,8 +109,8 @@ export default function CitiesPage() {
 
       await mutate();
       setIsModalOpen(false);
-    } catch (e: any) {
-      setFormError(e.message);
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : String(error));
     } finally {
       setSaving(false);
     }
@@ -122,8 +121,8 @@ export default function CitiesPage() {
     try {
       await api(`/api/admin/cities/${city.id}`, { method: "DELETE" });
       await mutate();
-    } catch (e: any) {
-      alert(e.message);
+    } catch (error) {
+      alert(error instanceof Error ? error.message : String(error));
     }
   };
 

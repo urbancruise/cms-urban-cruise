@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { getErrorMessage } from "@/lib/error-message";
+import { isJsonObject, isJsonValue, type JsonValue } from "@/lib/json";
 import {
   MdOutlineCheckCircle,
   MdOutlineWarning,
@@ -12,19 +14,15 @@ import {
 // ============================================================
 // Types
 // ============================================================
-interface ParsedBlock {
-  index: number;
-  text: string;
-  data: any | null;
-  error: string | null;
-  type: string;
-}
+type ParsedBlock =
+  | { index: number; text: string; data: JsonValue; error: null; type: string }
+  | { index: number; text: string; data: null; error: string; type: "Invalid" };
 
 interface SchemaEditorProps {
   value: string; // raw textarea content
   onChange: (value: string) => void;
   /** Called with the parsed array after every commit */
-  onParsedChange?: (parsed: any[] | null, hasError: boolean) => void;
+  onParsedChange?: (parsed: JsonValue[] | null, hasError: boolean) => void;
 }
 
 // ============================================================
@@ -168,21 +166,33 @@ function parseBlocks(raw: string): ParsedBlock[] {
   const parts = splitBlocks(raw);
   return parts.map((text, index) => {
     try {
-      const data = JSON.parse(text);
-      const type = Array.isArray(data)
+      const parsed: unknown = JSON.parse(text);
+      if (!isJsonValue(parsed)) throw new Error("Unsupported JSON value");
+      const type = Array.isArray(parsed)
         ? "Array"
-        : data?.["@type"] || "Unknown";
-      return { index, text, data, error: null, type };
-    } catch (err: any) {
+        : isJsonObject(parsed) && typeof parsed["@type"] === "string"
+          ? parsed["@type"]
+          : "Unknown";
+      return { index, text, data: parsed, error: null, type };
+    } catch (error) {
       return {
         index,
         text,
         data: null,
-        error: err.message || "Invalid JSON",
+        error: getErrorMessage(error, "Invalid JSON"),
         type: "Invalid",
       };
     }
   });
+}
+
+function getBlockLabel(data: JsonValue): string {
+  if (Array.isArray(data)) return `${data.length} items`;
+  if (!isJsonObject(data)) return "\u2014";
+  const label = [data.name, data.headline, data["@id"]].find(
+    (value): value is string => typeof value === "string"
+  );
+  return label ?? "\u2014";
 }
 
 // ============================================================
@@ -210,10 +220,10 @@ export default function SchemaEditor({
       onParsedChange(null, true);
       return;
     }
-    onParsedChange(
-      blocks.map((b) => b.data),
-      false
+    const validBlocks = blocks.filter(
+      (block): block is Extract<ParsedBlock, { error: null }> => block.error === null
     );
+    onParsedChange(validBlocks.map((block) => block.data), false);
   }, [blocks, hasError, onParsedChange]);
 
   // ----------------------------------------------------------
@@ -411,12 +421,7 @@ Example:
                     {b.type}
                   </span>
                   <span className="text-slate-500 truncate flex-1">
-                    {Array.isArray(b.data)
-                      ? `${b.data.length} items`
-                      : b.data?.name ||
-                        b.data?.headline ||
-                        b.data?.["@id"] ||
-                        "—"}
+                    {getBlockLabel(b.data)}
                   </span>
                 </>
               )}

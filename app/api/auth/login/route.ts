@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import type { RowDataPacket } from "mysql2/promise";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { serialize } from "cookie";
@@ -6,6 +7,23 @@ import pool from "@/lib/db";
 import { rateLimit } from "@/lib/rate-limit";
 import { env } from "@/lib/env";
 import { JWT_COOKIE_NAME, RATE_LIMIT_AUTH_MAX } from "@/lib/constants";
+
+interface LoginUserRow extends RowDataPacket {
+  id: number;
+  username: string;
+  email: string;
+  password_hash: string;
+  full_name: string | null;
+  role: string | null;
+  role_id: number | null;
+  is_active: number | boolean;
+}
+
+interface UserRoleRow extends RowDataPacket {
+  id: number;
+  name: string;
+  slug: string;
+}
 
 const validateIdentifier = (identifier: string) => {
   if (!identifier || identifier.trim().length === 0) {
@@ -54,13 +72,12 @@ export async function POST(request: NextRequest) {
     const isEmail = identifier.includes("@");
     const queryField = isEmail ? "email" : "username";
 
-    const [rows] = await pool.query(
+    const [users] = await pool.query<LoginUserRow[]>(
       `SELECT id, username, email, password_hash, full_name, role, role_id, is_active
        FROM users WHERE ${queryField} = ?`,
       [identifier]
     );
 
-    const users = rows as any[];
     if (users.length === 0) {
       return NextResponse.json({ error: "Invalid credentials" }, { status: 401 });
     }
@@ -80,15 +97,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Invalid credentials" }, { status: 401 });
     }
 
-    const [roleRows] = await pool.query(
+    const [userRoles] = await pool.query<UserRoleRow[]>(
       `SELECT r.id, r.name, r.slug
        FROM user_roles ur
        JOIN roles r ON r.id = ur.role_id
        WHERE ur.user_id = ? AND r.is_active = 1`,
       [user.id]
     );
-    const userRoles = roleRows as any[];
-
     let roleSlugs: string[] = userRoles.map((r) => r.slug);
     if (roleSlugs.length === 0 && user.role) roleSlugs = [user.role];
 

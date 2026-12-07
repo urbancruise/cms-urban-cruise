@@ -8,9 +8,16 @@ import {
   SectionHeader,
   StringList,
 } from "./SectionEditors";
+import CareerRoleSectionEditor from "./CareerRoleSectionEditor";
 
 type SectionValue = Record<string, unknown>;
 type Row = Record<string, string>;
+interface CareerDepartmentRow {
+  id: string;
+  icon: string;
+  title: string;
+  description: string;
+}
 interface TestimonialRow {
   id: string;
   name: string;
@@ -23,9 +30,139 @@ interface TestimonialRow {
   service: string;
 }
 
+const DEFAULT_CAREER_DEPARTMENTS: CareerDepartmentRow[] = [
+  {
+    id: "sales",
+    icon: "sales",
+    title: "Sales",
+    description:
+      "Connect with customers, understand their travel needs and drive business growth.",
+  },
+  {
+    id: "it",
+    icon: "it",
+    title: "IT",
+    description:
+      "Build technology, products and digital systems that power Urban Cruise.",
+  },
+  {
+    id: "human-resources",
+    icon: "human-resources",
+    title: "Human Resources",
+    description:
+      "Build teams, support people and create a workplace where talent can thrive.",
+  },
+  {
+    id: "digital-marketing",
+    icon: "digital-marketing",
+    title: "Digital Marketing",
+    description:
+      "Grow our online presence through content, campaigns, SEO and digital experiences.",
+  },
+  {
+    id: "operations",
+    icon: "operations",
+    title: "Operations",
+    description:
+      "Make every journey smooth by coordinating vehicles, partners and travel operations.",
+  },
+  {
+    id: "accounts-finance",
+    icon: "accounts-finance",
+    title: "Accounts & Finance",
+    description:
+      "Manage financial operations, reporting, accounting and business controls.",
+  },
+];
+
+const DEPARTMENT_ICON_OPTIONS = [
+  { id: "sales", label: "Sales chart" },
+  { id: "it", label: "Laptop" },
+  { id: "human-resources", label: "People" },
+  { id: "digital-marketing", label: "Megaphone" },
+  { id: "operations", label: "Truck" },
+  { id: "accounts-finance", label: "Calculator" },
+] as const;
+
+const DEFAULT_WHY_JOIN_ITEMS: Row[] = [
+  {
+    icon: "growth",
+    title: "Fast Growth",
+    text: "Work with a rapidly growing travel and transportation company.",
+  },
+  {
+    icon: "ideas",
+    title: "Your Ideas Matter",
+    text: "Bring your ideas to the table and help improve how India travels.",
+  },
+  {
+    icon: "career",
+    title: "Grow With Us",
+    text: "Take ownership of your work and build skills that move your career forward.",
+  },
+  {
+    icon: "team",
+    title: "Great Team",
+    text: "Collaborate with passionate people across technology, sales and operations.",
+  },
+];
+
+const WHY_JOIN_ICON_OPTIONS = [
+  { id: "growth", label: "Growth" },
+  { id: "ideas", label: "Ideas" },
+  { id: "career", label: "Career" },
+  { id: "team", label: "Team" },
+] as const;
+
+const DEFAULT_HIRING_STEPS: Row[] = [
+  {
+    icon: "apply",
+    title: "Apply",
+    text: "Fill the form below or send your resume on WhatsApp.",
+  },
+  {
+    icon: "screening",
+    title: "Screening call",
+    text: "A 10-minute call to understand your experience and expectations.",
+  },
+  {
+    icon: "interview",
+    title: "Interview",
+    text: "Meet the team. Drivers also do a short road test.",
+  },
+  {
+    icon: "offer",
+    title: "Offer",
+    text: "We share salary and joining details within 2 days.",
+  },
+  {
+    icon: "onboarding",
+    title: "Onboarding",
+    text: "Documents, uniform and training in your first week.",
+  },
+];
+
+const HIRING_STEP_ICON_OPTIONS = [
+  { id: "apply", label: "Apply (paper plane)" },
+  { id: "screening", label: "Screening call (phone)" },
+  { id: "interview", label: "Interview (person)" },
+  { id: "offer", label: "Offer (document)" },
+  { id: "onboarding", label: "Onboarding (rocket)" },
+] as const;
+
+const HIRING_STEP_LABEL_OPTIONS = [
+  { key: "stepLabel", label: "Step label", example: "Step" },
+  { key: "stepOfLabel", label: "Step count separator", example: "of" },
+  { key: "previousLabel", label: "Previous button", example: "Previous" },
+  { key: "nextStepLabel", label: "Next button", example: "Next step" },
+  { key: "startOverLabel", label: "Final button", example: "Start over" },
+] as const;
+
 const LIST_FIELDS: Record<string, string[]> = {
   milestones: ["year", "title", "description"],
   steps: ["title", "description"],
+  hiringSteps: ["icon", "title", "text"],
+  whyJoinItems: ["icon", "title", "text"],
   offices: ["city", "label", "address", "phone", "email", "hours", "mapUrl"],
   team: ["name", "role", "image"],
   logos: ["name", "logo", "logoAlt", "logoPublicId"],
@@ -68,6 +205,48 @@ export default function AboutUsSectionEditor({
       )
     );
   };
+  const savedWhyJoinRows = rows("whyJoinItems", "items");
+  const whyJoinRows =
+    savedWhyJoinRows.length > 0 ? savedWhyJoinRows : DEFAULT_WHY_JOIN_ITEMS;
+  const savedHiringSteps = rows("hiringSteps", "steps");
+  const hiringSteps =
+    savedHiringSteps.length > 0 ? savedHiringSteps : DEFAULT_HIRING_STEPS;
+  const savedDepartmentRows: CareerDepartmentRow[] = Array.isArray(value.departments)
+    ? value.departments.filter(isRecord).map((item) => ({
+        id: typeof item.id === "string" ? item.id : "",
+        icon: typeof item.icon === "string" ? item.icon : "",
+        title: typeof item.title === "string" ? item.title : "",
+        description:
+          typeof item.description === "string" ? item.description : "",
+      }))
+    : [];
+  const departmentCardRows = DEFAULT_CAREER_DEPARTMENTS.map((department) => {
+    const saved = savedDepartmentRows.find(
+      (item) => item.id === department.id
+    );
+    const hasValidIcon = DEPARTMENT_ICON_OPTIONS.some(
+      (option) => option.id === saved?.icon
+    );
+    return {
+      ...department,
+      icon: hasValidIcon ? saved?.icon || department.icon : department.icon,
+      title: saved?.title.trim() || department.title,
+      description: saved?.description.trim() || department.description,
+    };
+  });
+  const updateDepartmentCard = (
+    departmentId: string,
+    field: "icon" | "title" | "description",
+    next: string
+  ) =>
+    set(
+      "departments",
+      departmentCardRows.map((department) =>
+        department.id === departmentId
+          ? { ...department, [field]: next }
+          : department
+      )
+    );
   const testimonialRows: TestimonialRow[] = Array.isArray(value.items)
     ? value.items.filter(isRecord).map((item) => ({
         id: typeof item.id === "string" ? item.id : "",
@@ -151,6 +330,304 @@ export default function AboutUsSectionEditor({
           </div>
         </div>
       </div>
+    );
+  }
+
+  if (sectionKey === "whyJoin") {
+    return (
+      <div className="space-y-5">
+        <SectionHeader title="WhyJoin content" />
+        {textField("Eyebrow", "eyebrow")}
+        <div className="grid gap-4 sm:grid-cols-2">
+          {textField("Title", "title")}
+          {textField("Title highlight", "titleHighlight")}
+        </div>
+        {textArea("Description", "description")}
+        <div className="grid gap-6 lg:grid-cols-2">
+          <div className="space-y-3">
+            <ImageUpload
+              label="Center image"
+              scope="about"
+              value={text("image") || null}
+              publicId={text("imagePublicId") || null}
+              onChange={(url, publicId) =>
+                setMany({
+                  image: url || "",
+                  imagePublicId: publicId || "",
+                })
+              }
+              aspect="1 / 1"
+            />
+            {textField("Image alt text", "imageAlt")}
+          </div>
+          <div>
+            <RichList<Row>
+              label="Why Join cards"
+              items={whyJoinRows}
+              onChange={(items) => set("items", items)}
+              emptyItem={{ icon: "growth", title: "", text: "" }}
+              renderItem={(item, update) => (
+                <div className="grid gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4">
+                  <Field label="Icon">
+                    <select
+                      value={item.icon || "growth"}
+                      onChange={(event) =>
+                        update({ ...item, icon: event.target.value })
+                      }
+                      className={inputCls}
+                    >
+                      {WHY_JOIN_ICON_OPTIONS.map((icon) => (
+                        <option key={icon.id} value={icon.id}>
+                          {icon.label}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  <Field label="Card title">
+                    <input
+                      value={item.title || ""}
+                      onChange={(event) =>
+                        update({ ...item, title: event.target.value })
+                      }
+                      className={inputCls}
+                    />
+                  </Field>
+                  <Field label="Card description">
+                    <textarea
+                      value={item.text || ""}
+                      onChange={(event) =>
+                        update({ ...item, text: event.target.value })
+                      }
+                      className={`${inputCls} min-h-[5rem] resize-y`}
+                      rows={3}
+                    />
+                  </Field>
+                </div>
+              )}
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (sectionKey === "perks") {
+    return (
+      <div className="space-y-5">
+        <SectionHeader title="Careers page Perks" />
+        {textField("Eyebrow", "eyebrow")}
+        <div className="grid gap-4 sm:grid-cols-2">
+          {textField("Title", "title")}
+          {textField("Title highlight", "titleHighlight")}
+        </div>
+        {textArea("Description", "description")}
+        <div className="grid gap-4 sm:grid-cols-3">
+          {textField("Desktop card hint", "hoverHint")}
+          {textField("Card back eyebrow", "cardEyebrow")}
+          {textField("Card action text", "cardLinkLabel")}
+        </div>
+
+        <SectionHeader
+          title="Careers page department cards"
+          hint="Edit the six cards shown on the Careers page. Their links stay connected to the matching role pages."
+        />
+        <div className="space-y-4">
+          {departmentCardRows.map((department, index) => (
+            <div
+              key={department.id}
+              className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <h4 className="text-sm font-semibold text-slate-800">
+                  {String(index + 1).padStart(2, "0")} · {department.title}
+                </h4>
+                <span className="font-mono text-[11px] text-slate-400">
+                  {department.id}
+                </span>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Icon">
+                  <select
+                    value={department.icon}
+                    onChange={(event) =>
+                      updateDepartmentCard(
+                        department.id,
+                        "icon",
+                        event.target.value
+                      )
+                    }
+                    className={inputCls}
+                  >
+                    {DEPARTMENT_ICON_OPTIONS.map((icon) => (
+                      <option key={icon.id} value={icon.id}>
+                        {icon.label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Card title">
+                  <input
+                    value={department.title}
+                    onChange={(event) =>
+                      updateDepartmentCard(
+                        department.id,
+                        "title",
+                        event.target.value
+                      )
+                    }
+                    className={inputCls}
+                    placeholder={DEFAULT_CAREER_DEPARTMENTS[index].title}
+                  />
+                </Field>
+              </div>
+              <Field label="Card hover description">
+                <textarea
+                  value={department.description}
+                  onChange={(event) =>
+                    updateDepartmentCard(
+                      department.id,
+                      "description",
+                      event.target.value
+                    )
+                  }
+                  className={`${inputCls} min-h-[5rem] resize-y`}
+                  rows={3}
+                  placeholder={DEFAULT_CAREER_DEPARTMENTS[index].description}
+                />
+              </Field>
+            </div>
+          ))}
+        </div>
+
+      </div>
+    );
+  }
+
+  if (sectionKey === "hiringProcess") {
+    return (
+      <div className="space-y-5">
+        <SectionHeader title="HiringProcess content" />
+        {textField("Eyebrow", "eyebrow")}
+        <div className="grid gap-4 sm:grid-cols-2">
+          {textField("Title", "title")}
+          {textField("Title highlight", "titleHighlight")}
+        </div>
+        {textArea("Description", "description")}
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {HIRING_STEP_LABEL_OPTIONS.map((field) =>
+            textField(field.label, field.key, field.example)
+          )}
+        </div>
+        <SectionHeader
+          title="Hiring steps"
+          hint="Edit each timeline label and the matching detail-card content."
+        />
+        <RichList<Row>
+          label="Process steps"
+          items={hiringSteps}
+          onChange={(items) => set("steps", items)}
+          emptyItem={{ icon: "apply", title: "", text: "" }}
+          renderItem={(item, update) => (
+            <div className="grid gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4">
+              <Field label="Step icon">
+                <select
+                  value={item.icon || "apply"}
+                  onChange={(event) =>
+                    update({ ...item, icon: event.target.value })
+                  }
+                  className={inputCls}
+                >
+                  {HIRING_STEP_ICON_OPTIONS.map((icon) => (
+                    <option key={icon.id} value={icon.id}>
+                      {icon.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Step title">
+                <input
+                  value={item.title || ""}
+                  onChange={(event) =>
+                    update({ ...item, title: event.target.value })
+                  }
+                  className={inputCls}
+                  placeholder="e.g. Screening call"
+                />
+              </Field>
+              <Field label="Step description">
+                <textarea
+                  value={item.text || ""}
+                  onChange={(event) =>
+                    update({ ...item, text: event.target.value })
+                  }
+                  className={`${inputCls} min-h-[5rem] resize-y`}
+                  rows={3}
+                  placeholder="Describe what happens during this step"
+                />
+              </Field>
+            </div>
+          )}
+        />
+      </div>
+    );
+  }
+
+  if (sectionKey === "salesPage") {
+    return (
+      <CareerRoleSectionEditor
+        value={value}
+        onChange={onChange}
+      />
+    );
+  }
+
+  if (sectionKey === "itPage") {
+    return (
+      <CareerRoleSectionEditor
+        value={value}
+        onChange={onChange}
+        rolePage="it"
+      />
+    );
+  }
+
+  if (sectionKey === "humanResourcesPage") {
+    return (
+      <CareerRoleSectionEditor
+        value={value}
+        onChange={onChange}
+        rolePage="human-resources"
+      />
+    );
+  }
+
+  if (sectionKey === "digitalMarketingPage") {
+    return (
+      <CareerRoleSectionEditor
+        value={value}
+        onChange={onChange}
+        rolePage="digital-marketing"
+      />
+    );
+  }
+
+  if (sectionKey === "operationsPage") {
+    return (
+      <CareerRoleSectionEditor
+        value={value}
+        onChange={onChange}
+        rolePage="operations"
+      />
+    );
+  }
+
+  if (sectionKey === "accountsFinancePage") {
+    return (
+      <CareerRoleSectionEditor
+        value={value}
+        onChange={onChange}
+        rolePage="accounts-finance"
+      />
     );
   }
 

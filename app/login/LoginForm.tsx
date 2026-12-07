@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { getErrorMessage } from "@/lib/error-message";
 import {
   MdOutlineEmail,
   MdOutlineLock,
@@ -22,7 +23,15 @@ export default function LoginForm() {
     password?: string;
     general?: string;
   }>({});
-  const [success, setSuccess] = useState("");
+  const [success, setSuccess] = useState(() => {
+    if (searchParams.get("registered") === "true") {
+      return "Account created successfully! Please sign in.";
+    }
+    if (searchParams.get("reset") === "true") {
+      return "Password reset successful! Please sign in with your new password.";
+    }
+    return "";
+  });
   const [loading, setLoading] = useState(false);
   const [isEmail, setIsEmail] = useState(true);
   const [checkingAuth, setCheckingAuth] = useState(true);
@@ -44,12 +53,6 @@ export default function LoginForm() {
 
     checkAuth();
 
-    if (searchParams.get("registered") === "true") {
-      setSuccess("Account created successfully! Please sign in.");
-    }
-    if (searchParams.get("reset") === "true") {
-      setSuccess("Password reset successful! Please sign in with your new password.");
-    }
   }, [router, searchParams]);
 
   const validateIdentifier = (value: string) => {
@@ -104,9 +107,9 @@ export default function LoginForm() {
       }
 
       router.push("/admin/dashboard");
-    } catch (err: any) {
+    } catch (err) {
       setErrors({
-        general: err.message || "An error occurred during login",
+        general: getErrorMessage(err, "An error occurred during login"),
       });
     } finally {
       setLoading(false);

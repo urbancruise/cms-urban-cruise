@@ -1,7 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
+import type { RowDataPacket } from "mysql2/promise";
 import pool from "@/lib/db";
 import { requireApiKey, withCors } from "@/lib/public-auth";
 import { rateLimit } from "@/lib/rate-limit";
+
+interface CityRow extends RowDataPacket {
+  id: number;
+  name: string;
+  state: string | null;
+  code: string | null;
+}
+
+interface VehicleRow extends RowDataPacket {
+  vehicle_slug: string;
+  meta: string | object | null;
+  sections?: string | object | null;
+  sort_order?: number;
+  updated_at: string | Date;
+}
 
 export async function OPTIONS() {
   return withCors(new NextResponse(null, { status: 204 }));
@@ -30,15 +46,15 @@ export async function GET(request: NextRequest) {
     // ============================================================
     // Find city
     // ============================================================
-    const [cityRows] = (await pool.query(
+    const [cityRows] = await pool.query<CityRow[]>(
       `SELECT id, name, state, code
        FROM cities
        WHERE LOWER(name) = ? AND is_active = 1
        LIMIT 1`,
       [citySlug]
-    )) as any;
+    );
 
-    const city = (cityRows as any[])[0];
+    const city = cityRows[0];
     if (!city) {
       return withCors(
         NextResponse.json({ error: `City '${citySlug}' not found` }, { status: 404 })
@@ -49,15 +65,15 @@ export async function GET(request: NextRequest) {
     // DETAIL VIEW: single vehicle
     // ============================================================
     if (vehicleSlug) {
-      const [rows] = (await pool.query(
+      const [rows] = await pool.query<VehicleRow[]>(
         `SELECT vehicle_slug, meta, sections, updated_at
          FROM site_vehicle_content
          WHERE city_id = ? AND vehicle_slug = ? AND status = 'published'
          LIMIT 1`,
         [city.id, vehicleSlug]
-      )) as any;
+      );
 
-      const vehicle = (rows as any[])[0];
+      const vehicle = rows[0];
       if (!vehicle) {
         return withCors(
           NextResponse.json({ error: "Vehicle not found" }, { status: 404 })
@@ -112,15 +128,15 @@ export async function GET(request: NextRequest) {
     // ============================================================
     // LIST VIEW: all vehicles for city
     // ============================================================
-    const [rows] = (await pool.query(
+    const [rows] = await pool.query<VehicleRow[]>(
       `SELECT vehicle_slug, meta, sort_order, updated_at
        FROM site_vehicle_content
        WHERE city_id = ? AND status = 'published'
        ORDER BY sort_order ASC, vehicle_slug ASC`,
       [city.id]
-    )) as any;
+    );
 
-    const vehicles = (rows as any[])
+    const vehicles = rows
       .filter((r) => r.vehicle_slug !== "local-travel")
       .map((r) => ({
         slug: r.vehicle_slug,
@@ -139,7 +155,7 @@ export async function GET(request: NextRequest) {
         }
       )
     );
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("[public/vehicles] error:", err);
     return withCors(
       NextResponse.json({ error: "Internal server error" }, { status: 500 })

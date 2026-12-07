@@ -13,9 +13,59 @@
 //   - schemas (array of JSON-LD objects)
 // ============================================================
 import { NextRequest, NextResponse } from "next/server";
+import type { RowDataPacket } from "mysql2/promise";
 import pool from "@/lib/db";
 import { requireApiKey, withCors } from "@/lib/public-auth";
 import { rateLimit } from "@/lib/rate-limit";
+
+interface SeoPageRow extends RowDataPacket {
+  id: number;
+  page_path: string;
+  slug: string | null;
+  page_type: string | null;
+  city_id: number | null;
+  city_name: string | null;
+  page_title: string | null;
+  favicon_url: string | null;
+  meta_title: string | null;
+  meta_description: string | null;
+  meta_keywords: string | null;
+  focus_keyword: string | null;
+  canonical_url: string | null;
+  robots_meta: string | null;
+  is_indexable: number | boolean;
+  feature_image: string | null;
+  og_title: string | null;
+  og_description: string | null;
+  og_image: string | null;
+  og_url: string | null;
+  og_type: string | null;
+  twitter_card: string | null;
+  twitter_domain: string | null;
+  twitter_url: string | null;
+  twitter_image: string | null;
+  twitter_title: string | null;
+  twitter_description: string | null;
+  schema_json: unknown;
+  content_json: unknown;
+  updated_at: string | Date;
+}
+
+interface SchemaRow extends RowDataPacket {
+  schema_json: unknown;
+}
+
+interface SeoImageRow extends RowDataPacket {
+  image_url: string;
+  alt_text: string | null;
+  title_text: string | null;
+  caption: string | null;
+}
+
+interface SettingRow extends RowDataPacket {
+  setting_key: string;
+  setting_value: string;
+}
 
 export async function OPTIONS() {
   return withCors(new NextResponse(null, { status: 204 }));
@@ -38,45 +88,45 @@ export async function GET(request: NextRequest) {
     const slug = (searchParams.get("slug") || "").trim();
     const citySlug = (searchParams.get("city") || "").trim().toLowerCase();
 
-    let row: any = null;
+    let row: SeoPageRow | null = null;
 
     if (path) {
       const normalized = "/" + path.replace(/^\/+|\/+$/g, "");
 
-      const [rows] = (await pool.query(
+      const [rows] = await pool.query<SeoPageRow[]>(
         `SELECT sp.*, c.name AS city_name
          FROM seo_pages sp
          LEFT JOIN cities c ON c.id = sp.city_id
          WHERE sp.page_path = ?
          LIMIT 1`,
         [normalized]
-      )) as any;
-      row = (rows as any[])[0] || null;
+      );
+      row = rows[0] || null;
 
       if (!row && normalized !== path) {
-        const [rows2] = (await pool.query(
+        const [rows2] = await pool.query<SeoPageRow[]>(
           `SELECT sp.*, c.name AS city_name
            FROM seo_pages sp
            LEFT JOIN cities c ON c.id = sp.city_id
            WHERE sp.page_path = ?
            LIMIT 1`,
           [path]
-        )) as any;
-        row = (rows2 as any[])[0] || null;
+        );
+        row = rows2[0] || null;
       }
     } else if (slug) {
       if (citySlug) {
-        const [rows] = (await pool.query(
+        const [rows] = await pool.query<SeoPageRow[]>(
           `SELECT sp.*, c.name AS city_name
            FROM seo_pages sp
            INNER JOIN cities c ON c.id = sp.city_id
            WHERE sp.slug = ? AND LOWER(c.name) = ?
            LIMIT 1`,
           [slug, citySlug]
-        )) as any;
-        row = (rows as any[])[0] || null;
+        );
+        row = rows[0] || null;
       } else {
-        const [rows] = (await pool.query(
+        const [rows] = await pool.query<SeoPageRow[]>(
           `SELECT sp.*, c.name AS city_name
            FROM seo_pages sp
            LEFT JOIN cities c ON c.id = sp.city_id
@@ -84,8 +134,8 @@ export async function GET(request: NextRequest) {
            ORDER BY sp.updated_at DESC
            LIMIT 1`,
           [slug]
-        )) as any;
-        row = (rows as any[])[0] || null;
+        );
+        row = rows[0] || null;
       }
     } else {
       return withCors(
@@ -111,28 +161,28 @@ export async function GET(request: NextRequest) {
       : pageSchemas
         ? [pageSchemas]
         : [];
-    const [managedSchemaRows] = (await pool.query(
+    const [managedSchemaRows] = await pool.query<SchemaRow[]>(
       `SELECT schema_json FROM seo_schemas
        WHERE is_active = 1
          AND (page_path = ? OR page_path IS NULL)
          AND (city_id = ? OR city_id IS NULL)
        ORDER BY city_id IS NULL, id`,
       [row.page_path, row.city_id || null]
-    )) as any;
-    for (const schemaRow of managedSchemaRows as Array<{ schema_json: unknown }>) {
+    );
+    for (const schemaRow of managedSchemaRows) {
       const schema = parseJsonValue(schemaRow.schema_json);
       if (Array.isArray(schema)) schemas.push(...schema);
       else if (schema) schemas.push(schema);
     }
-    const [imageRows] = (await pool.query(
+    const [imageRows] = await pool.query<SeoImageRow[]>(
       `SELECT image_url, alt_text, title_text, caption
        FROM seo_images
        WHERE page_path = ? AND (city_id = ? OR city_id IS NULL)
        ORDER BY id`,
       [row.page_path, row.city_id || null]
-    )) as any;
+    );
 
-    const [integrationRows] = (await pool.query(
+    const [integrationRows] = await pool.query<SettingRow[]>(
       `SELECT setting_key, setting_value FROM seo_settings
        WHERE setting_key IN (
          'gsc_verification',
@@ -150,11 +200,9 @@ export async function GET(request: NextRequest) {
          'default_robots',
          'robots_txt_content'
        )`
-    )) as any;
+    );
     const integrationSettings = Object.fromEntries(
-      (integrationRows as Array<{ setting_key: string; setting_value: string }>).map(
-        (setting) => [setting.setting_key, setting.setting_value]
-      )
+      integrationRows.map((setting) => [setting.setting_key, setting.setting_value])
     );
 
     const siteName = integrationSettings.site_name || "Urban Cruise";
@@ -181,7 +229,7 @@ export async function GET(request: NextRequest) {
     const robotsMeta =
       row.robots_meta || integrationSettings.default_robots || "index, follow";
     const keywords = row.meta_keywords
-      ? row.meta_keywords.split(",").map((k: string) => k.trim()).filter(Boolean)
+      ? row.meta_keywords.split(",").map((keyword) => keyword.trim()).filter(Boolean)
       : [];
 
     const seo = {
@@ -239,7 +287,7 @@ export async function GET(request: NextRequest) {
         }
       )
     );
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("[public/seo] error:", err);
     return withCors(
       NextResponse.json(

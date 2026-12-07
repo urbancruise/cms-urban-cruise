@@ -116,6 +116,11 @@ export const WEBSITE_PERMISSION_TREE: PermissionGroup[] = [
         permKey: WEBSITE_PAGE_PERMISSIONS.about,
       },
       {
+        key: WEBSITE_PAGE_PERMISSIONS.careers,
+        label: "Careers",
+        permKey: WEBSITE_PAGE_PERMISSIONS.careers,
+      },
+      {
         key: WEBSITE_FAQS_PERMISSION,
         label: "FAQs",
         permKey: WEBSITE_FAQS_PERMISSION,

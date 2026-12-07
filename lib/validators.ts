@@ -128,7 +128,7 @@ export const CityUpdateSchema = CityCreateSchema.partial();
 // ============================================================
 export function parseBody<T extends z.ZodTypeAny>(
   schema: T,
-  body: any
+  body: unknown
 ): { ok: true; data: z.infer<T> } | { ok: false; error: string } {
   const result = schema.safeParse(body);
   if (!result.success) {

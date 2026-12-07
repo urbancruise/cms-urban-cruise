@@ -1,9 +1,29 @@
+import { getHttpErrorDetails } from "@/lib/error-message";
 import { NextRequest, NextResponse } from "next/server";
+import type { RowDataPacket } from "mysql2/promise";
 import jwt from "jsonwebtoken";
 import pool from "@/lib/db";
 import { logActivity } from "@/lib/activity";
 import { rateLimit } from "@/lib/rate-limit";
 import { revalidateWebsite } from "@/lib/revalidate";
+
+interface PermissionRow extends RowDataPacket {
+  permissions: string | string[] | null;
+}
+
+interface SiteVehicleRow extends RowDataPacket {
+  id: number;
+  vehicle_slug: string;
+  meta: string | object | null;
+  sections: string | object | null;
+  status: string;
+  sort_order: number;
+  updated_at: string | Date;
+}
+
+interface CityNameRow extends RowDataPacket {
+  name: string;
+}
 
 // ============================================
 // Auth helpers
@@ -28,23 +48,25 @@ async function requireSiteContentAccess(request: NextRequest) {
     (Array.isArray(decoded.roles) && decoded.roles.includes("admin"));
   if (isAdmin) return decoded;
 
-  const [rows] = (await pool.query(
+  const [rows] = await pool.query<PermissionRow[]>(
     `SELECT r.permissions
      FROM user_roles ur
      JOIN roles r ON r.id = ur.role_id
      WHERE ur.user_id = ? AND r.is_active = 1`,
     [decoded.userId]
-  )) as any;
+  );
 
   const permissionSet = new Set<string>();
-  (rows as any[]).forEach((r) => {
+  rows.forEach((r) => {
     let perms: string[] = [];
     try {
-      perms = Array.isArray(r.permissions)
-        ? r.permissions
-        : typeof r.permissions === "string"
+      const parsed: unknown =
+        typeof r.permissions === "string"
           ? JSON.parse(r.permissions)
-          : [];
+          : r.permissions;
+      perms = Array.isArray(parsed)
+        ? parsed.filter((permission): permission is string => typeof permission === "string")
+        : [];
     } catch {
       perms = [];
     }
@@ -85,11 +107,11 @@ export async function GET(request: NextRequest) {
     }
 
     if (slug) {
-      const [rows] = (await pool.query(
+      const [rows] = await pool.query<SiteVehicleRow[]>(
         `SELECT * FROM site_vehicle_content WHERE city_id = ? AND vehicle_slug = ?`,
         [cityId, slug]
-      )) as any;
-      const row = (rows as any[])[0];
+      );
+      const row = rows[0];
       if (!row) {
         return NextResponse.json({ error: "Not found" }, { status: 404 });
       }
@@ -103,23 +125,24 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    const [rows] = (await pool.query(
+    const [rows] = await pool.query<SiteVehicleRow[]>(
       `SELECT id, vehicle_slug, meta, status, sort_order, updated_at
        FROM site_vehicle_content
        WHERE city_id = ?
        ORDER BY sort_order ASC, vehicle_slug ASC`,
       [cityId]
-    )) as any;
+    );
 
-    const vehicles = (rows as any[]).map((r) => ({
+    const vehicles = rows.map((r) => ({
       ...r,
       meta: typeof r.meta === "string" ? JSON.parse(r.meta) : r.meta,
     }));
 
     return NextResponse.json({ vehicles });
-  } catch (err: any) {
-    if (err.status) {
-      return NextResponse.json({ error: err.message }, { status: err.status });
+  } catch (err: unknown) {
+    const httpError = getHttpErrorDetails(err);
+    if (httpError) {
+      return NextResponse.json({ error: httpError.message }, { status: httpError.status });
     }
     console.error("[admin/site-content/vehicles GET]", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
@@ -167,11 +190,11 @@ export async function PUT(request: NextRequest) {
       ]
     );
 
-    const [cityRows] = (await pool.query(
+    const [cityRows] = await pool.query<CityNameRow[]>(
       "SELECT name FROM cities WHERE id = ?",
       [cityId]
-    )) as any;
-    const citySlug = ((cityRows as any[])[0]?.name || "").toLowerCase();
+    );
+    const citySlug = (cityRows[0]?.name || "").toLowerCase();
 
     // ✅ Fire revalidation
     const paths = [`/${citySlug}/${vehicleSlug}`];
@@ -227,9 +250,10 @@ export async function PUT(request: NextRequest) {
     });
 
     return NextResponse.json({ success: true });
-  } catch (err: any) {
-    if (err.status) {
-      return NextResponse.json({ error: err.message }, { status: err.status });
+  } catch (err: unknown) {
+    const httpError = getHttpErrorDetails(err);
+    if (httpError) {
+      return NextResponse.json({ error: httpError.message }, { status: httpError.status });
     }
     console.error("[admin/site-content/vehicles PUT]", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
@@ -259,11 +283,11 @@ export async function DELETE(request: NextRequest) {
       [cityId, slug]
     );
 
-    const [cityRows] = (await pool.query(
+    const [cityRows] = await pool.query<CityNameRow[]>(
       "SELECT name FROM cities WHERE id = ?",
       [cityId]
-    )) as any;
-    const citySlug = ((cityRows as any[])[0]?.name || "").toLowerCase();
+    );
+    const citySlug = (cityRows[0]?.name || "").toLowerCase();
     const paths = [`/${citySlug}/${slug}`];
     if (citySlug === "global" && slug === "jim-corbett") {
       paths.push("/jim-corbett");
@@ -301,9 +325,10 @@ export async function DELETE(request: NextRequest) {
     });
 
     return NextResponse.json({ success: true });
-  } catch (err: any) {
-    if (err.status) {
-      return NextResponse.json({ error: err.message }, { status: err.status });
+  } catch (err: unknown) {
+    const httpError = getHttpErrorDetails(err);
+    if (httpError) {
+      return NextResponse.json({ error: httpError.message }, { status: httpError.status });
     }
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }

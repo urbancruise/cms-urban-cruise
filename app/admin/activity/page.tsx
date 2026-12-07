@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback, useMemo, useEffect } from "react";
+import type { IconType } from "react-icons";
 import {
   MdOutlineAdd,
   MdOutlineEdit,
@@ -24,12 +25,12 @@ interface Activity {
   entity_type: string;
   entity_id: number | null;
   entity_name: string | null;
-  changes: any;
+  changes: unknown;
   ip_address: string | null;
   created_at: string;
 }
 
-const ACTION_STYLE: Record<string, { bg: string; icon: any; label: string }> = {
+const ACTION_STYLE: Record<string, { bg: string; icon: IconType; label: string }> = {
   create: {
     bg: "bg-teal-50 text-teal-700 border border-teal-200",
     icon: MdOutlineAdd,
@@ -55,6 +56,10 @@ const ENTITY_LABEL: Record<string, string> = {
 };
 
 const PAGE_SIZE = 20;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 
 export default function ActivityPage() {
   const [expanded, setExpanded] = useState<number | null>(null);
@@ -98,27 +103,26 @@ export default function ActivityPage() {
     if (hasMore && !loading) loadMore();
   }, [hasMore, loading, loadMore]);
 
-  const formatVal = (v: any): string => {
-    if (v === null || v === undefined) return "—";
-    if (Array.isArray(v)) return `[${v.join(", ")}]`;
-    if (typeof v === "object") return JSON.stringify(v);
-    return String(v);
+  const formatVal = (value: unknown): string => {
+    if (value === null || value === undefined) return "—";
+    if (Array.isArray(value)) return `[${value.join(", ")}]`;
+    if (typeof value === "object") return JSON.stringify(value) ?? String(value);
+    return String(value);
   };
 
-  const renderChanges = (changes: any) => {
-    if (!changes || typeof changes !== "object") return null;
+  const renderChanges = (changes: unknown) => {
+    if (!isRecord(changes)) return null;
 
-    if (changes.before && changes.after) {
-      const keys = new Set([
-        ...Object.keys(changes.before),
-        ...Object.keys(changes.after),
-      ]);
-      const rows: { key: string; b: any; a: any }[] = [];
-      keys.forEach((k) => {
-        const b = changes.before[k];
-        const a = changes.after[k];
+    const before = isRecord(changes.before) ? changes.before : null;
+    const after = isRecord(changes.after) ? changes.after : null;
+    if (before && after) {
+      const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
+      const rows: { key: string; b: unknown; a: unknown }[] = [];
+      keys.forEach((key) => {
+        const b = before[key];
+        const a = after[key];
         if (JSON.stringify(b) !== JSON.stringify(a)) {
-          rows.push({ key: k, b, a });
+          rows.push({ key, b, a });
         }
       });
       if (rows.length === 0)
@@ -126,12 +130,12 @@ export default function ActivityPage() {
 
       return (
         <div className="space-y-1.5">
-          {rows.map((r) => (
-            <div key={r.key} className="text-xs flex flex-wrap gap-1">
-              <span className="font-medium text-slate-500">{r.key}:</span>
-              <span className="text-red-600 line-through">{formatVal(r.b)}</span>
+          {rows.map((row) => (
+            <div key={row.key} className="text-xs flex flex-wrap gap-1">
+              <span className="font-medium text-slate-500">{row.key}:</span>
+              <span className="text-red-600 line-through">{formatVal(row.b)}</span>
               <span className="text-slate-400">→</span>
-              <span className="text-teal-700">{formatVal(r.a)}</span>
+              <span className="text-teal-700">{formatVal(row.a)}</span>
             </div>
           ))}
         </div>
@@ -141,11 +145,11 @@ export default function ActivityPage() {
     return (
       <div className="space-y-1">
         {Object.entries(changes)
-          .filter(([k]) => k !== "deleted")
-          .map(([key, val]) => (
+          .filter(([key]) => key !== "deleted")
+          .map(([key, value]) => (
             <div key={key} className="text-xs">
               <span className="font-medium text-slate-500">{key}:</span>{" "}
-              <span className="text-slate-700">{formatVal(val)}</span>
+              <span className="text-slate-700">{formatVal(value)}</span>
             </div>
           ))}
       </div>
@@ -227,9 +231,7 @@ export default function ActivityPage() {
                 const Icon = style.icon;
                 const isExpanded = expanded === a.id;
                 const hasChanges =
-                  a.changes &&
-                  typeof a.changes === "object" &&
-                  Object.keys(a.changes).length > 0;
+                  isRecord(a.changes) && Object.keys(a.changes).length > 0;
 
                 return (
                   <div key={a.id} className="p-4 hover:bg-slate-50 transition-colors">

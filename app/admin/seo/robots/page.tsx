@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import {
   MdOutlineSmartToy,
   MdOutlineSave,
@@ -10,6 +10,7 @@ import {
 } from "react-icons/md";
 import useSWR from "swr";
 import { fetcher } from "@/lib/swr-config";
+import { getErrorMessage } from "@/lib/error-message";
 import { api } from "@/lib/api";
 
 const DEFAULT_ROBOTS = `User-agent: *
@@ -37,22 +38,20 @@ export default function SeoRobotsPage() {
     "/api/admin/seo/settings",
     fetcher
   );
-  const [content, setContent] = useState(DEFAULT_ROBOTS);
+  const [contentOverride, setContentOverride] = useState<string | null>(null);
+  const content =
+    contentOverride ??
+    (data?.settings
+      ? data.settings.robots_txt_content ||
+        `${DEFAULT_ROBOTS}\n\nSitemap: ${(
+          data.settings.site_url || "https://urbancruise.com"
+        ).replace(/\/+$/, "")}/sitemap.xml`
+      : DEFAULT_ROBOTS);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<{
     type: "success" | "error";
     message: string;
   } | null>(null);
-
-  useEffect(() => {
-    if (!data?.settings) return;
-    setContent(
-      data.settings.robots_txt_content ||
-        `${DEFAULT_ROBOTS}\n\nSitemap: ${(
-          data.settings.site_url || "https://urbancruise.com"
-        ).replace(/\/+$/, "")}/sitemap.xml`
-    );
-  }, [data]);
 
   const save = async () => {
     setSaving(true);
@@ -64,8 +63,8 @@ export default function SeoRobotsPage() {
       await mutate();
       setToast({ type: "success", message: "Robots.txt saved" });
       setTimeout(() => setToast(null), 3000);
-    } catch (e: any) {
-      setToast({ type: "error", message: e.message });
+    } catch (error) {
+      setToast({ type: "error", message: getErrorMessage(error) });
     } finally {
       setSaving(false);
     }
@@ -102,7 +101,7 @@ export default function SeoRobotsPage() {
         <div className="flex gap-2">
           <button
             onClick={() =>
-              setContent(
+              setContentOverride(
                 `${DEFAULT_ROBOTS}\n\nSitemap: ${(
                   data?.settings?.site_url || "https://urbancruise.com"
                 ).replace(/\/+$/, "")}/sitemap.xml`
@@ -126,7 +125,7 @@ export default function SeoRobotsPage() {
         {Object.entries(PRESETS).map(([name, preset]) => (
           <button
             key={name}
-            onClick={() => setContent(preset)}
+            onClick={() => setContentOverride(preset)}
             className="px-3 py-1.5 text-xs font-medium border border-slate-200 rounded-lg hover:bg-slate-50"
           >
             {name}
@@ -144,7 +143,7 @@ export default function SeoRobotsPage() {
         </div>
         <textarea
           value={content}
-          onChange={(e) => setContent(e.target.value)}
+          onChange={(e) => setContentOverride(e.target.value)}
           rows={20}
           spellCheck={false}
           className="w-full p-5 font-mono text-sm text-slate-800 bg-white focus:outline-none resize-none"

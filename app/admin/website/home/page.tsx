@@ -5,6 +5,8 @@ import useSWR from "swr";
 import dynamic from "next/dynamic";
 import { fetcher } from "@/lib/swr-config";
 import { api } from "@/lib/api";
+import { getErrorMessage } from "@/lib/error-message";
+import { isJsonObject, isJsonValue, type JsonValue } from "@/lib/json";
 import {
   MdOutlineSave,
   MdOutlineRefresh,
@@ -58,7 +60,7 @@ interface Section {
   id: number;
   city_id: number;
   section_key: string;
-  content: any;
+  content: JsonValue;
   status: "draft" | "published" | "archived";
   updated_at: string;
 }
@@ -120,7 +122,7 @@ export default function WebsiteHomePage() {
   // ============================================================
   const handleSave = async (
     sectionKey: string,
-    content: any,
+    content: JsonValue,
     status: "draft" | "published" | "archived"
   ) => {
     if (!activeCityId) throw new Error("No city selected");
@@ -152,8 +154,8 @@ export default function WebsiteHomePage() {
       await mutate();
       if (selectedSection === deleteSection) setSelectedSection(null);
       setDeleteSection(null);
-    } catch (err: any) {
-      alert(err.message || "Failed to delete");
+    } catch (err) {
+      alert(getErrorMessage(err, "Failed to delete"));
     } finally {
       setDeleting(false);
     }
@@ -384,17 +386,17 @@ function SectionEditor({
   cityName: string;
   sectionKey: string;
   sectionLabel: string;
-  initial: any;
+  initial: JsonValue;
   initialStatus: "draft" | "published" | "archived";
   onSave: (
     key: string,
-    content: any,
+    content: JsonValue,
     status: "draft" | "published" | "archived"
   ) => Promise<void>;
   onDelete: (key: string) => Promise<void>;
   onClose: () => void;
 }) {
-  const [content, setContent] = useState<any>(() => initial || {});
+  const [content, setContent] = useState<JsonValue>(() => initial || {});
   const [status, setStatus] = useState<"draft" | "published" | "archived">(initialStatus);
   const [mode, setMode] = useState<"form" | "json">("form");
   const [jsonText, setJsonText] = useState(() => JSON.stringify(initial || {}, null, 2));
@@ -410,7 +412,8 @@ function SectionEditor({
 
   const switchToForm = () => {
     try {
-      const parsed = JSON.parse(jsonText);
+      const parsed: unknown = JSON.parse(jsonText);
+      if (!isJsonValue(parsed)) throw new Error("Invalid JSON content");
       setContent(parsed);
       setJsonError("");
       setMode("form");
@@ -425,12 +428,14 @@ function SectionEditor({
     try {
       let finalContent = content;
       if (mode === "json") {
-        finalContent = JSON.parse(jsonText);
+        const parsed: unknown = JSON.parse(jsonText);
+        if (!isJsonValue(parsed)) throw new Error("Invalid JSON content");
+        finalContent = parsed;
       }
       await onSave(sectionKey, finalContent, status);
       onClose();
-    } catch (e: any) {
-      setError(e.message || "Save failed");
+    } catch (error) {
+      setError(getErrorMessage(error, "Save failed"));
     } finally {
       setSaving(false);
     }
@@ -471,7 +476,12 @@ function SectionEditor({
 
             <select
               value={status}
-              onChange={(e) => setStatus(e.target.value as any)}
+              onChange={(e) => {
+                const value = e.target.value;
+                if (value === "draft" || value === "published" || value === "archived") {
+                  setStatus(value);
+                }
+              }}
               className="px-3 py-1.5 border border-slate-200 rounded-lg text-sm"
             >
               <option value="draft">Draft</option>
@@ -554,7 +564,7 @@ function PreviewModal({
   sectionLabel: string;
   sectionKey: string;
   cityName: string;
-  content: any;
+  content: JsonValue;
   status: "draft" | "published" | "archived";
   updatedAt?: string;
   onClose: () => void;
@@ -663,8 +673,8 @@ function PreviewModal({
   );
 }
 
-function VisualPreview({ content }: { content: any }) {
-  if (!content || Object.keys(content).length === 0) {
+function VisualPreview({ content }: { content: JsonValue }) {
+  if (!isJsonObject(content) || Object.keys(content).length === 0) {
     return (
       <p className="text-sm text-slate-400 text-center py-12">
         No content available for this section.
@@ -685,8 +695,8 @@ function VisualPreview({ content }: { content: any }) {
   );
 }
 
-function PreviewValue({ value }: { value: any }) {
-  if (value === null || value === undefined) {
+function PreviewValue({ value }: { value: JsonValue }) {
+  if (value === null) {
     return <span className="text-sm text-slate-400 italic">null</span>;
   }
   if (typeof value === "string") {
@@ -736,7 +746,7 @@ function PreviewValue({ value }: { value: any }) {
       </ul>
     );
   }
-  if (typeof value === "object") {
+  if (isJsonObject(value)) {
     return (
       <div className="space-y-2 pl-3 border-l-2 border-slate-200">
         {Object.entries(value).map(([k, v]) => (

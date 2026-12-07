@@ -5,9 +5,15 @@
 // Returns list of indexable pages for the public site's sitemap.xml.
 // ============================================================
 import { NextRequest, NextResponse } from "next/server";
+import type { RowDataPacket } from "mysql2/promise";
 import pool from "@/lib/db";
 import { requireApiKey, withCors } from "@/lib/public-auth";
 import { rateLimit } from "@/lib/rate-limit";
+
+interface SitemapRow extends RowDataPacket {
+  page_path: string;
+  updated_at: string | Date;
+}
 
 export async function OPTIONS() {
   return withCors(new NextResponse(null, { status: 204 }));
@@ -25,13 +31,13 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const [rows] = (await pool.query(
+    const [rows] = await pool.query<SitemapRow[]>(
       `SELECT page_path, updated_at
        FROM seo_pages
        WHERE is_indexable = 1
        ORDER BY updated_at DESC
        LIMIT 5000`
-    )) as any;
+    );
 
     return withCors(
       NextResponse.json(

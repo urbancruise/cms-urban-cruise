@@ -1,8 +1,37 @@
+import { getHttpErrorDetails } from "@/lib/error-message";
 import { NextRequest, NextResponse } from "next/server";
+import type { RowDataPacket } from "mysql2/promise";
 import jwt from "jsonwebtoken";
 import pool from "@/lib/db";
 import { cachedJson } from "@/lib/api-cache";
 import { rateLimit } from "@/lib/rate-limit";
+
+interface MonthlyCountRow extends RowDataPacket {
+  month: string;
+  count: number | string;
+}
+
+interface CountActiveRow extends RowDataPacket {
+  total: number | string;
+  active: number | string | null;
+}
+
+interface CountRow extends RowDataPacket {
+  count: number | string;
+}
+
+interface RoleDistributionRow extends RowDataPacket {
+  slug: string;
+  name: string;
+  count: number | string;
+}
+
+interface CityDistributionRow extends RowDataPacket {
+  city: string;
+  state: string | null;
+  code: string | null;
+  count: number | string;
+}
 
 async function requireAuth(request: NextRequest) {
   const token = request.cookies.get("token")?.value;
@@ -13,7 +42,10 @@ async function requireAuth(request: NextRequest) {
   };
 }
 
-function buildMonthScaffold(months: number, rows: { month: string; count: number }[]) {
+function buildMonthScaffold(
+  months: number,
+  rows: { month: string; count: number | string }[]
+) {
   const map = new Map(rows.map((r) => [r.month, Number(r.count)]));
   const out: { month: string; label: string; count: number }[] = [];
   const now = new Date();
@@ -46,62 +78,64 @@ export async function GET(request: NextRequest) {
       [[thisMonthUsers]],
       [[lastMonthUsers]],
     ] = await Promise.all([
-      pool.query(
+      pool.query<MonthlyCountRow[]>(
         `SELECT DATE_FORMAT(created_at, '%Y-%m') as month, COUNT(*) as count
          FROM users
          WHERE created_at >= DATE_SUB(DATE_FORMAT(NOW(), '%Y-%m-01'), INTERVAL 11 MONTH)
          GROUP BY month ORDER BY month ASC`
-      ) as any,
-      pool.query(
+      ),
+      pool.query<MonthlyCountRow[]>(
         `SELECT DATE_FORMAT(created_at, '%Y-%m') as month, COUNT(*) as count
          FROM roles
          WHERE created_at >= DATE_SUB(DATE_FORMAT(NOW(), '%Y-%m-01'), INTERVAL 11 MONTH)
          GROUP BY month ORDER BY month ASC`
-      ) as any,
-      pool.query(
+      ),
+      pool.query<MonthlyCountRow[]>(
         `SELECT DATE_FORMAT(created_at, '%Y-%m') as month, COUNT(*) as count
          FROM cities
          WHERE created_at >= DATE_SUB(DATE_FORMAT(NOW(), '%Y-%m-01'), INTERVAL 11 MONTH)
          GROUP BY month ORDER BY month ASC`
-      ) as any,
-      pool.query(
+      ),
+      pool.query<RoleDistributionRow[]>(
         `SELECT r.slug, r.name, COUNT(ur.user_id) as count
          FROM roles r
          LEFT JOIN user_roles ur ON ur.role_id = r.id
          WHERE r.is_active = 1
          GROUP BY r.id ORDER BY count DESC`
-      ) as any,
-      pool.query(
+      ),
+      pool.query<CityDistributionRow[]>(
         `SELECT c.name as city, c.state, c.code, COUNT(uc.user_id) as count
          FROM cities c
          LEFT JOIN user_cities uc ON uc.city_id = c.id
          WHERE c.is_active = 1
          GROUP BY c.id ORDER BY count DESC LIMIT 6`
-      ) as any,
-      pool.query("SELECT COUNT(*) as total, SUM(is_active) as active FROM users") as any,
-      pool.query("SELECT COUNT(*) as total, SUM(is_active) as active FROM roles") as any,
-      pool.query("SELECT COUNT(*) as total, SUM(is_active) as active FROM cities") as any,
-      pool.query(
+      ),
+      pool.query<CountActiveRow[]>("SELECT COUNT(*) as total, SUM(is_active) as active FROM users"),
+      pool.query<CountActiveRow[]>("SELECT COUNT(*) as total, SUM(is_active) as active FROM roles"),
+      pool.query<CountActiveRow[]>("SELECT COUNT(*) as total, SUM(is_active) as active FROM cities"),
+      pool.query<CountRow[]>(
         "SELECT COUNT(*) as count FROM users WHERE created_at >= DATE_FORMAT(NOW(), '%Y-%m-01')"
-      ) as any,
-      pool.query(
+      ),
+      pool.query<CountRow[]>(
         `SELECT COUNT(*) as count FROM users
          WHERE created_at >= DATE_FORMAT(NOW() - INTERVAL 1 MONTH, '%Y-%m-01')
            AND created_at < DATE_FORMAT(NOW(), '%Y-%m-01')`
-      ) as any,
+      ),
     ]);
 
-    const monthlyUsers = buildMonthScaffold(12, monthlyUsersRows as any);
-    const monthlyRoles = buildMonthScaffold(12, monthlyRolesRows as any);
-    const monthlyCities = buildMonthScaffold(12, monthlyCitiesRows as any);
+    const monthlyUsers = buildMonthScaffold(12, monthlyUsersRows);
+    const monthlyRoles = buildMonthScaffold(12, monthlyRolesRows);
+    const monthlyCities = buildMonthScaffold(12, monthlyCitiesRows);
 
+    const currentCount = Number(thisMonthUsers.count) || 0;
+    const previousCount = Number(lastMonthUsers.count) || 0;
     const growth =
-      lastMonthUsers.count === 0
-        ? thisMonthUsers.count > 0
+      previousCount === 0
+        ? currentCount > 0
           ? 100
           : 0
         : Math.round(
-            ((thisMonthUsers.count - lastMonthUsers.count) / lastMonthUsers.count) * 100
+            ((currentCount - previousCount) / previousCount) * 100
           );
 
     return cachedJson(
@@ -123,9 +157,10 @@ export async function GET(request: NextRequest) {
       },
       { ttl: 60, swr: 240 }
     );
-  } catch (err: any) {
-    if (err.status) {
-      return NextResponse.json({ error: err.message }, { status: err.status });
+  } catch (err: unknown) {
+    const httpError = getHttpErrorDetails(err);
+    if (httpError) {
+      return NextResponse.json({ error: httpError.message }, { status: httpError.status });
     }
     console.error("Analytics error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

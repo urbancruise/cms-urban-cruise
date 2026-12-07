@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import type { RowDataPacket } from "mysql2/promise";
 import pool from "@/lib/db";
 import { env } from "@/lib/env";
 import { requireSeoAccess } from "@/lib/auth-guard";
@@ -6,7 +7,7 @@ import { respondError } from "@/lib/api-error";
 import { HttpError } from "@/lib/http-error";
 import { rateLimit } from "@/lib/rate-limit";
 
-interface InternalLink {
+interface InternalLink extends RowDataPacket {
   id: number;
   target_path: string;
 }
@@ -47,13 +48,13 @@ export async function POST(request: NextRequest) {
     await requireSeoAccess(request);
 
     const origin = new URL(env.WEBSITE_ORIGIN);
-    const [rows] = (await pool.query(
+    const [rows] = await pool.query<InternalLink[]>(
       `SELECT id, target_path
        FROM seo_internal_links
        ORDER BY id
        LIMIT 500`
-    )) as any;
-    const links = rows as InternalLink[];
+    );
+    const links = rows;
     let broken = 0;
 
     for (let i = 0; i < links.length; i += 10) {

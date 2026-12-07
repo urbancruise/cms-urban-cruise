@@ -1,4 +1,5 @@
 import pool from "@/lib/db";
+import type { RowDataPacket } from "mysql2";
 
 // ============================================
 // Types
@@ -16,6 +17,10 @@ export type EntityType =
   | "chatbot_settings"
   | "chatbot_holiday";
 
+interface AdminIdRow extends RowDataPacket {
+  id: number;
+}
+
 export interface ActorInfo {
   userId: number;
   userName: string;
@@ -27,7 +32,7 @@ export interface LogActivityOptions {
   entityType: EntityType;
   entityId?: number | null;
   entityName?: string | null;
-  changes?: Record<string, any> | null;
+  changes?: Record<string, unknown> | null;
   request?: Request;
 }
 
@@ -80,15 +85,15 @@ function extractMeta(request?: Request) {
 
 async function getAllAdminIds(): Promise<number[]> {
   try {
-    const [rows] = (await pool.query(
+    const [rows] = await pool.query<AdminIdRow[]>(
       `SELECT DISTINCT u.id
        FROM users u
        LEFT JOIN user_roles ur ON ur.user_id = u.id
        LEFT JOIN roles r ON r.id = ur.role_id
        WHERE u.is_active = 1
          AND (u.role = 'admin' OR r.slug = 'admin')`
-    )) as any;
-    return (rows as any[]).map((r) => r.id);
+    );
+    return rows.map((row) => row.id);
   } catch (e) {
     console.error("[activity] getAllAdminIds error:", e);
     return [];
@@ -174,11 +179,11 @@ export async function logActivity(opts: LogActivityOptions): Promise<void> {
 // Diff helper
 // ============================================
 export function diff(
-  before: Record<string, any>,
-  after: Record<string, any>,
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
   ignore: string[] = ["password", "password_hash", "updated_at", "created_at"]
-): Record<string, { from: any; to: any }> {
-  const out: Record<string, { from: any; to: any }> = {};
+): Record<string, { from: unknown; to: unknown }> {
+  const out: Record<string, { from: unknown; to: unknown }> = {};
   for (const key of Object.keys(after)) {
     if (ignore.includes(key)) continue;
     const b = before[key];

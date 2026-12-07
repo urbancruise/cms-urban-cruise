@@ -26,6 +26,8 @@ interface SeoPage {
   focus_keyword: string | null;
 }
 
+const EMPTY_PAGES: SeoPage[] = [];
+
 export default function SeoLocationPage() {
   const [selectedCity, setSelectedCity] = useState<number | null>(null);
   const [search, setSearch] = useState("");
@@ -41,7 +43,7 @@ export default function SeoLocationPage() {
     isLoading,
     mutate,
   } = useSWR<{ pages: SeoPage[] }>("/api/admin/seo/pages?limit=500", fetcher);
-  const allPages = pagesData?.pages || [];
+  const allPages = pagesData?.pages ?? EMPTY_PAGES;
 
   const filtered = useMemo(() => {
     let list = allPages.filter((p) => p.city_id);

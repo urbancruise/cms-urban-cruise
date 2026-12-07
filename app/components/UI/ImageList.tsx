@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState } from "react";
 import { MdOutlineCloudUpload, MdOutlineDelete, MdOutlineAdd } from "react-icons/md";
 import { api } from "@/lib/api";
+import { getErrorMessage } from "@/lib/error-message";
 
 const MAX_KB = 300;
 const MAX_BYTES = MAX_KB * 1024;
@@ -90,8 +91,8 @@ export default function ImageList({
             url: data.url,
             publicId: data.publicId,
           });
-        } catch (err: any) {
-          setError(err.message || "Upload failed. Please try again.");
+        } catch (err) {
+          setError(getErrorMessage(err, "Upload failed. Please try again."));
         }
       }
 

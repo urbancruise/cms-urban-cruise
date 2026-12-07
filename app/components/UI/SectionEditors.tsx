@@ -3940,9 +3940,14 @@ export function JsonEditor({
 // ============================================================
 // Helpers
 // ============================================================
-export function normalizeToEditorDoc(input: any) {
+export function normalizeToEditorDoc(input: unknown) {
   if (!input) return undefined;
-  if (typeof input === "object" && Array.isArray(input.blocks)) return input;
+  if (
+    typeof input === "object" &&
+    input !== null &&
+    "blocks" in input &&
+    Array.isArray(input.blocks)
+  ) return input;
   if (typeof input === "string") {
     return {
       time: Date.now(),
@@ -3959,30 +3964,63 @@ export function normalizeToEditorDoc(input: any) {
   };
 }
 
-export function editorDocToPlain(doc: any): string {
-  if (!doc || !Array.isArray(doc.blocks)) return "";
+export function editorDocToPlain(doc: unknown): string {
+  if (
+    typeof doc !== "object" ||
+    doc === null ||
+    !("blocks" in doc) ||
+    !Array.isArray(doc.blocks)
+  ) return "";
   return doc.blocks
-    .map((block: any) => {
-      const d = block.data || {};
-      switch (block.type) {
+    .map((block: unknown) => {
+      if (typeof block !== "object" || block === null) return "";
+      const data =
+        "data" in block && typeof block.data === "object" && block.data !== null
+          ? block.data
+          : {};
+      const text = "text" in data && typeof data.text === "string" ? data.text : "";
+      switch ("type" in block ? block.type : undefined) {
         case "paragraph":
         case "header":
-          return stripHtml(d.text || "");
+          return stripHtml(text);
         case "list":
-          return (d.items || [])
-            .map((it: any) => {
-              const text = typeof it === "string" ? it : it.content || "";
-              return `• ${stripHtml(text)}`;
+          return (
+            "items" in data && Array.isArray(data.items) ? data.items : []
+          )
+            .map((item: unknown) => {
+              const itemText =
+                typeof item === "string"
+                  ? item
+                  : typeof item === "object" &&
+                      item !== null &&
+                      "content" in item &&
+                      typeof item.content === "string"
+                    ? item.content
+                    : "";
+              return `• ${stripHtml(itemText)}`;
             })
             .join("\n");
         case "quote":
-          return stripHtml(d.text || "");
+          return stripHtml(text);
         case "checklist":
-          return (d.items || [])
-            .map(
-              (it: any) =>
-                `${it.checked ? "☑" : "☐"} ${stripHtml(it.text || "")}`
-            )
+          return (
+            "items" in data && Array.isArray(data.items) ? data.items : []
+          )
+            .map((item: unknown) => {
+              const checked =
+                typeof item === "object" &&
+                item !== null &&
+                "checked" in item &&
+                Boolean(item.checked);
+              const itemText =
+                typeof item === "object" &&
+                item !== null &&
+                "text" in item &&
+                typeof item.text === "string"
+                  ? item.text
+                  : "";
+              return `${checked ? "☑" : "☐"} ${stripHtml(itemText)}`;
+            })
             .join("\n");
         default:
           return "";

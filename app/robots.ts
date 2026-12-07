@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import type { RowDataPacket } from "mysql2/promise";
 import { env } from "@/lib/env";
 import pool from "@/lib/db";
 
@@ -20,13 +21,17 @@ interface RobotsRule {
   other?: Record<string, string | string[] | number>;
 }
 
+interface RobotsSettingRow extends RowDataPacket {
+  setting_value: string;
+}
+
 export default async function robots(): Promise<MetadataRoute.Robots> {
-  const [rows] = (await pool.query(
+  const [rows] = await pool.query<RobotsSettingRow[]>(
     `SELECT setting_value FROM seo_settings
      WHERE setting_key = 'robots_txt_content'
      LIMIT 1`
-  )) as any;
-  const content = (rows as Array<{ setting_value: string }>)[0]?.setting_value;
+  );
+  const content = rows[0]?.setting_value;
   return parseRobots(content || DEFAULT_ROBOTS);
 }
 

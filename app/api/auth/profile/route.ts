@@ -1,6 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
+import type { RowDataPacket } from "mysql2/promise";
 import jwt from "jsonwebtoken";
 import pool from "@/lib/db";
+
+interface IdRow extends RowDataPacket {
+  id: number;
+}
+
+interface ProfileRow extends RowDataPacket {
+  id: number;
+  username: string;
+  email: string;
+  full_name: string | null;
+  role: string | null;
+  is_active: number | boolean;
+  created_at: string | Date;
+  last_login: string | Date | null;
+}
 
 export async function PUT(request: NextRequest) {
   try {
@@ -22,12 +38,11 @@ export async function PUT(request: NextRequest) {
     }
 
     // Check if email is already taken by another user
-    const [existingUsers] = await pool.query(
+    const [existing] = await pool.query<IdRow[]>(
       "SELECT id FROM users WHERE email = ? AND id != ?",
       [email, decoded.userId]
     );
 
-    const existing = existingUsers as any[];
     if (existing.length > 0) {
       return NextResponse.json(
         { error: "Email already in use by another account" },
@@ -42,14 +57,13 @@ export async function PUT(request: NextRequest) {
     ]);
 
     // Get updated user
-    const [rows] = await pool.query(
+    const [users] = await pool.query<ProfileRow[]>(
       `SELECT id, username, email, full_name, role, is_active, created_at, last_login 
        FROM users 
        WHERE id = ?`,
       [decoded.userId]
     );
 
-    const users = rows as any[];
     const user = users[0];
 
     return NextResponse.json(

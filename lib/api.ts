@@ -29,7 +29,7 @@ interface ApiOptions {
   formData?: boolean;
 }
 
-export async function api<T = any>(
+export async function api<T = unknown>(
   path: string,
   opts: ApiOptions = {}
 ): Promise<T> {

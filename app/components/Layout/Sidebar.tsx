@@ -123,6 +123,12 @@ const menuItems: MenuItem[] = [
       },
       {
         icon: MdOutlineArticle,
+        label: "Careers",
+        href: "/admin/website/careers",
+        perm: "urbancruise.careers.view",
+      },
+      {
+        icon: MdOutlineArticle,
         label: "FAQs",
         href: "/admin/website/faqs",
         perm: "urbancruise.faqs.view",

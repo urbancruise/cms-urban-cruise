@@ -1,3 +1,4 @@
+import { getErrorMessage, getHttpErrorDetails } from "@/lib/error-message";
 import { NextRequest, NextResponse } from "next/server";
 import jwt from "jsonwebtoken";
 import { uploadImage, CLOUDINARY_FOLDERS } from "@/lib/cloudinary";
@@ -65,11 +66,12 @@ export async function POST(request: NextRequest) {
       },
       { headers: { "Cache-Control": "no-store" } }
     );
-  } catch (err: any) {
-    if (err.status) {
-      return NextResponse.json({ error: err.message }, { status: err.status });
+  } catch (err: unknown) {
+    const httpError = getHttpErrorDetails(err);
+    if (httpError) {
+      return NextResponse.json({ error: httpError.message }, { status: httpError.status });
     }
     console.error("[upload/editor-image] error:", err);
-    return NextResponse.json({ error: err.message || "Upload failed" }, { status: 500 });
+    return NextResponse.json({ error: getErrorMessage(err, "Upload failed") }, { status: 500 });
   }
 }

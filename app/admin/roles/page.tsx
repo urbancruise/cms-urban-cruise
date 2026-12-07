@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useCallback, useState, useEffect } from "react";
+import type { IconType } from "react-icons";
 import { api } from "@/lib/api";
 import {
   MdOutlineAdd,
@@ -56,7 +57,7 @@ interface Toast {
 interface PermissionGroup {
   key: string;
   label: string;
-  icon?: any;
+  icon?: IconType;
   children?: PermissionGroup[];
   permKey?: string;
 }
@@ -479,31 +480,35 @@ export default function RolesPage() {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [expandedNodes, setExpandedNodes] = useState<string[]>([]);
 
-  const pushToast = (type: "success" | "error", message: string) => {
+  const pushToast = useCallback((type: "success" | "error", message: string) => {
     const id = Date.now();
     setToasts((prev) => [...prev, { id, type, message }]);
     setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
+      setToasts((prev) => prev.filter((toast) => toast.id !== id));
     }, 4000);
-  };
+  }, []);
 
-  const fetchRoles = async () => {
-    setLoading(true);
+  const fetchRoles = useCallback(async (showLoading = false) => {
+    if (showLoading) setLoading(true);
     try {
       const res = await fetch("/api/admin/roles"); // GET — no CSRF needed
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to load roles");
       setRoles(data.roles || []);
-    } catch (e: any) {
-      pushToast("error", e.message || "Failed to load roles");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      pushToast("error", message || "Failed to load roles");
     } finally {
       setLoading(false);
     }
-  };
+  }, [pushToast]);
 
   useEffect(() => {
-    fetchRoles();
-  }, []);
+    const timer = setTimeout(() => {
+      void fetchRoles();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [fetchRoles]);
 
   const toggleExpand = (key: string) => {
     setExpandedNodes((prev) =>
@@ -620,14 +625,14 @@ export default function RolesPage() {
         body: { ...formData, permissions: finalPermissions },
       });
 
-      await fetchRoles();
+      await fetchRoles(true);
       setIsModalOpen(false);
       pushToast(
         "success",
         editingRole ? "Role updated successfully" : "Role created successfully"
       );
-    } catch (e: any) {
-      setFormError(e.message);
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : String(error));
     } finally {
       setSaving(false);
     }
@@ -645,11 +650,11 @@ export default function RolesPage() {
     try {
       // ✅ CSRF-aware
       await api(`/api/admin/roles/${deletingRole.id}`, { method: "DELETE" });
-      await fetchRoles();
+      await fetchRoles(true);
       pushToast("success", `Role "${deletingRole.name}" deleted`);
       setDeletingRole(null);
-    } catch (e: any) {
-      setDeleteError(e.message);
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : String(error));
     } finally {
       setDeleteLoading(false);
     }
@@ -795,7 +800,7 @@ export default function RolesPage() {
         </div>
         <div className="flex gap-2">
           <button
-            onClick={fetchRoles}
+            onClick={() => fetchRoles(true)}
             className="p-2 border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors"
             title="Refresh"
           >

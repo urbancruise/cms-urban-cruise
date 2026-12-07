@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useSyncExternalStore } from "react";
 import useSWR from "swr";
 import {
   MdOutlineNotifications,
@@ -38,6 +38,33 @@ interface NotificationItem {
   created_at: string;
 }
 
+const clockSubscribers = new Set<() => void>();
+let clockTime = 0;
+let clockInterval: ReturnType<typeof setInterval> | null = null;
+
+function subscribeToClock(notify: () => void) {
+  clockSubscribers.add(notify);
+  if (!clockInterval) {
+    clockTime = Date.now();
+    clockInterval = setInterval(() => {
+      clockTime = Date.now();
+      clockSubscribers.forEach((subscriber) => subscriber());
+    }, 60_000);
+  }
+
+  return () => {
+    clockSubscribers.delete(notify);
+    if (clockSubscribers.size === 0 && clockInterval) {
+      clearInterval(clockInterval);
+      clockInterval = null;
+    }
+  };
+}
+
+function getClockSnapshot() {
+  return clockTime;
+}
+
 export default function Header({ toggleSidebar, isSidebarOpen }: HeaderProps) {
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
@@ -45,6 +72,7 @@ export default function Header({ toggleSidebar, isSidebarOpen }: HeaderProps) {
   const pathname = usePathname();
   const router = useRouter();
   const { user, logout } = useAuth();
+  const now = useSyncExternalStore(subscribeToClock, getClockSnapshot, () => 0);
 
   const { data, error, mutate } = useSWR<{
     notifications: NotificationItem[];
@@ -156,7 +184,7 @@ export default function Header({ toggleSidebar, isSidebarOpen }: HeaderProps) {
 }, [mutate]);
 
   const timeAgo = (date: string) => {
-    const diff = Date.now() - new Date(date).getTime();
+    const diff = now - new Date(date).getTime();
     const m = Math.floor(diff / 60000);
     if (m < 1) return "Just now";
     if (m < 60) return `${m}m ago`;

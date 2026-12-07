@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState } from "react";
 import { MdOutlineCloudUpload, MdOutlineDelete, MdOutlineImage } from "react-icons/md";
 import { api } from "@/lib/api";
+import { getErrorMessage } from "@/lib/error-message";
 
 const MAX_KB = 300;
 const MAX_BYTES = MAX_KB * 1024;
@@ -90,8 +91,8 @@ export default function ImageUpload({
         );
 
         onChange(data.url, data.publicId);
-      } catch (err: any) {
-        setError(err.message || "Upload failed. Please try again.");
+      } catch (err) {
+        setError(getErrorMessage(err, "Upload failed. Please try again."));
       } finally {
         setUploading(false);
       }
@@ -117,9 +118,9 @@ export default function ImageUpload({
         method: "DELETE",
       });
       onChange(null, null);
-    } catch (err: any) {
+    } catch (err) {
       console.error(err);
-      setError(err.message || "Failed to remove image");
+      setError(getErrorMessage(err, "Failed to remove image"));
     } finally {
       setUploading(false);
     }

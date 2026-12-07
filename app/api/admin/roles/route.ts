@@ -1,9 +1,33 @@
 import { NextRequest, NextResponse } from "next/server";
+import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import jwt from "jsonwebtoken";
 import pool from "@/lib/db";
 import { logActivity } from "@/lib/activity";
 import { rateLimit } from "@/lib/rate-limit";
 import { parseBody, RoleCreateSchema } from "@/lib/validators";
+
+interface RoleRow extends RowDataPacket {
+  id: number;
+  name: string;
+  slug: string;
+  description: string | null;
+  permissions: string | string[] | null;
+  is_system: number | boolean;
+  is_active: number | boolean;
+  created_at: string | Date;
+}
+
+interface IdRow extends RowDataPacket {
+  id: number;
+}
+
+function getHttpError(error: unknown): { status: number; message: string } | null {
+  if (typeof error !== "object" || error === null || !("status" in error)) return null;
+  const { status, message } = error as { status?: unknown; message?: unknown };
+  return typeof status === "number" && typeof message === "string"
+    ? { status, message }
+    : null;
+}
 
 // ============================================
 // Auth
@@ -30,10 +54,10 @@ async function requireAdmin(request: NextRequest) {
 // ============================================
 // Helpers
 // ============================================
-function parsePermissions(raw: any): string[] {
+function parsePermissions(raw: unknown): string[] {
   try {
-    if (Array.isArray(raw)) return raw;
-    if (typeof raw === "string") return JSON.parse(raw);
+    const parsed: unknown = typeof raw === "string" ? JSON.parse(raw) : raw;
+    if (Array.isArray(parsed)) return parsed.filter((permission): permission is string => typeof permission === "string");
     return [];
   } catch {
     return [];
@@ -50,13 +74,13 @@ export async function GET(request: NextRequest) {
 
     await requireAdmin(request);
 
-    const [rows] = await pool.query(
+    const [rows] = await pool.query<RoleRow[]>(
       `SELECT id, name, slug, description, permissions, is_system, is_active, created_at
        FROM roles
        ORDER BY is_system DESC, name ASC`
     );
 
-    const roles = (rows as any[]).map((r) => ({
+    const roles = rows.map((r) => ({
       ...r,
       permissions: parsePermissions(r.permissions),
       is_system: Boolean(r.is_system),
@@ -72,9 +96,10 @@ export async function GET(request: NextRequest) {
         },
       }
     );
-  } catch (err: any) {
-    if (err.status) {
-      return NextResponse.json({ error: err.message }, { status: err.status });
+  } catch (err: unknown) {
+    const httpError = getHttpError(err);
+    if (httpError) {
+      return NextResponse.json({ error: httpError.message }, { status: httpError.status });
     }
     console.error("Get roles error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
@@ -102,11 +127,11 @@ export async function POST(request: NextRequest) {
     const { name, slug, description, permissions, is_active } = parsed.data;
 
     // Uniqueness check
-    const [existing] = await pool.query(
+    const [existing] = await pool.query<IdRow[]>(
       "SELECT id FROM roles WHERE name = ? OR slug = ?",
       [name, slug]
     );
-    if ((existing as any[]).length > 0) {
+    if (existing.length > 0) {
       return NextResponse.json(
         { error: "Role name or slug already exists" },
         { status: 409 }
@@ -115,7 +140,7 @@ export async function POST(request: NextRequest) {
 
     const permsArray = Array.isArray(permissions) ? permissions : [];
 
-    const [result] = await pool.query(
+    const [result] = await pool.query<ResultSetHeader>(
       `INSERT INTO roles (name, slug, description, permissions, is_active, is_system)
        VALUES (?, ?, ?, ?, ?, FALSE)`,
       [
@@ -127,11 +152,11 @@ export async function POST(request: NextRequest) {
       ]
     );
 
-    const insertResult = result as any;
-    const [newRoleRows] = await pool.query("SELECT * FROM roles WHERE id = ?", [
-      insertResult.insertId,
+    const [newRoleRows] = await pool.query<RoleRow[]>("SELECT * FROM roles WHERE id = ?", [
+      result.insertId,
     ]);
-    const role = (newRoleRows as any[])[0];
+    const role = newRoleRows[0];
+    if (!role) throw new Error("Created role could not be loaded");
 
     // Log activity
     await logActivity({
@@ -141,7 +166,7 @@ export async function POST(request: NextRequest) {
       },
       action: "create",
       entityType: "role",
-      entityId: insertResult.insertId,
+      entityId: result.insertId,
       entityName: name,
       changes: {
         name,
@@ -166,9 +191,10 @@ export async function POST(request: NextRequest) {
       },
       { status: 201 }
     );
-  } catch (err: any) {
-    if (err.status) {
-      return NextResponse.json({ error: err.message }, { status: err.status });
+  } catch (err: unknown) {
+    const httpError = getHttpError(err);
+    if (httpError) {
+      return NextResponse.json({ error: httpError.message }, { status: httpError.status });
     }
     console.error("Create role error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

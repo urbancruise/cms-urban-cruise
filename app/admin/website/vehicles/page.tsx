@@ -19,6 +19,8 @@ import {
 import { CardGridSkeleton } from "@/app/components/UI/PageSkeletons";
 import { useAuth } from "@/app/context/AuthContext";
 import { api } from "@/lib/api";
+import { getErrorMessage } from "@/lib/error-message";
+import { isJsonObject, isJsonValue, type JsonObject, type JsonValue } from "@/lib/json";
 
 const ImageUpload = dynamic(() => import("@/app/components/UI/ImageUpload"));
 const FormEditor = dynamic(() =>
@@ -222,14 +224,47 @@ interface City {
 
 const EMPTY_CITIES: City[] = [];
 
+interface VehicleMeta extends JsonObject {
+  eyebrow: string;
+  title: string;
+  subtitle: string;
+  description: string;
+  price: number;
+  seats: string;
+  image: string;
+  imagePublicId: string;
+}
+
+type VehicleStatus = "draft" | "published" | "archived";
+
 interface VehicleRow {
   id: number;
   vehicle_slug: string;
-  meta: any;
-  sections?: any;
-  status: "draft" | "published" | "archived";
+  meta: VehicleMeta;
+  sections?: JsonObject;
+  status: VehicleStatus;
   sort_order: number;
   updated_at: string;
+}
+
+function normalizeVehicleMeta(value: unknown): VehicleMeta {
+  const meta = isJsonObject(value) ? value : {};
+  return {
+    ...meta,
+    eyebrow: typeof meta.eyebrow === "string" ? meta.eyebrow : "",
+    title: typeof meta.title === "string" ? meta.title : "",
+    subtitle: typeof meta.subtitle === "string" ? meta.subtitle : "",
+    description: typeof meta.description === "string" ? meta.description : "",
+    price: typeof meta.price === "number" ? meta.price : 0,
+    seats: typeof meta.seats === "string" ? meta.seats : "",
+    image: typeof meta.image === "string" ? meta.image : "",
+    imagePublicId: typeof meta.imagePublicId === "string" ? meta.imagePublicId : "",
+  };
+}
+
+function normalizeVehicleStatus(value: string): VehicleStatus {
+  if (value === "published" || value === "archived") return value;
+  return "draft";
 }
 
 const EMPTY_VEHICLES: VehicleRow[] = [];
@@ -330,9 +365,9 @@ export default function WebsiteVehiclesPage() {
   // };
   const handleSave = async (
   vehicleSlug: string,
-  meta: any,
-  sections: any,
-  status: "draft" | "published" | "archived",
+  meta: VehicleMeta,
+  sections: JsonObject,
+  status: VehicleStatus,
   sortOrder: number
 ) => {
   if (!activeCityId) throw new Error("No city selected");
@@ -389,8 +424,8 @@ export default function WebsiteVehiclesPage() {
     await mutate();
     if (editingSlug === deleteSlug) setEditingSlug(null);
     setDeleteSlug(null);
-  } catch (err: any) {
-    alert(err.message || "Failed to delete");
+  } catch (err) {
+    alert(getErrorMessage(err, "Failed to delete"));
   } finally {
     setDeleting(false);
   }
@@ -710,35 +745,29 @@ function VehicleEditor({
   initial: VehicleRow | null;
   onSave: (
     slug: string,
-    meta: any,
-    sections: any,
-    status: "draft" | "published" | "archived",
+    meta: VehicleMeta,
+    sections: JsonObject,
+    status: VehicleStatus,
     sortOrder: number
   ) => Promise<void>;
   onDelete: (slug: string) => Promise<void>;
   onClose: () => void;
 }) {
-  const [meta, setMeta] = useState<any>(() => ({
-    eyebrow: initial?.meta?.eyebrow || "",
-    title: initial?.meta?.title || "",
-    subtitle: initial?.meta?.subtitle || "",
-    description: initial?.meta?.description || "",
-    price: initial?.meta?.price ?? 0,
-    seats: initial?.meta?.seats || "",
-    image: initial?.meta?.image || "",
-    imagePublicId: initial?.meta?.imagePublicId || "",
-  }));
+  const [meta, setMeta] = useState<VehicleMeta>(() =>
+    normalizeVehicleMeta(initial?.meta)
+  );
 
-  const [sections, setSections] = useState<any>(() => {
-    const base: any = {};
+  const [sections, setSections] = useState<JsonObject>(() => {
+    const base: JsonObject = {};
     CONTENT_SECTIONS.forEach((s) => {
-      base[s.key] = initial?.sections?.[s.key] || {};
+      const section = initial?.sections?.[s.key];
+      base[s.key] = isJsonValue(section) ? section : {};
     });
     return base;
   });
 
-  const [status, setStatus] = useState<"draft" | "published" | "archived">(
-    initial?.status || "draft"
+  const [status, setStatus] = useState<VehicleStatus>(
+    normalizeVehicleStatus(initial?.status || "draft")
   );
 
   const [sortOrder, setSortOrder] = useState<number>(initial?.sort_order ?? 0);
@@ -753,8 +782,8 @@ function VehicleEditor({
     return !hiddenFor || !hiddenFor.includes(vehicleSlug);
   });
 
-  const updateSection = (key: string, value: any) => {
-    setSections((prev: any) => ({ ...prev, [key]: value }));
+  const updateSection = (key: string, value: JsonValue) => {
+    setSections((previous) => ({ ...previous, [key]: value }));
   };
 
   const handleSave = async () => {
@@ -763,8 +792,8 @@ function VehicleEditor({
     try {
       await onSave(vehicleSlug, meta, sections, status, sortOrder);
       onClose();
-    } catch (e: any) {
-      setError(e.message || "Save failed");
+    } catch (error) {
+      setError(getErrorMessage(error, "Save failed"));
     } finally {
       setSaving(false);
     }
@@ -795,7 +824,7 @@ function VehicleEditor({
 
             <select
               value={status}
-              onChange={(e) => setStatus(e.target.value as any)}
+              onChange={(e) => setStatus(normalizeVehicleStatus(e.target.value))}
               className="px-3 py-1.5 border border-slate-200 rounded-lg text-sm"
             >
               <option value="draft">Draft</option>
@@ -858,7 +887,9 @@ function VehicleEditor({
             <FormEditor
               sectionKey={activeSection}
               value={sections[activeSection] || {}}
-              onChange={(v: any) => updateSection(activeSection, v)}
+              onChange={(value: unknown) =>
+                updateSection(activeSection, isJsonValue(value) ? value : {})
+              }
             />
           )}
         </div>
@@ -897,7 +928,13 @@ function VehicleEditor({
 // ============================================================
 // META EDITOR
 // ============================================================
-function MetaEditor({ meta, setMeta }: { meta: any; setMeta: (m: any) => void }) {
+function MetaEditor({
+  meta,
+  setMeta,
+}: {
+  meta: VehicleMeta;
+  setMeta: (meta: VehicleMeta) => void;
+}) {
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -995,9 +1032,9 @@ function VehiclePreviewModal({
   vehicleLabel: string;
   vehicleSlug: string;
   cityName: string;
-  meta: any;
-  sections: any;
-  status: "draft" | "published" | "archived";
+  meta: VehicleMeta;
+  sections: JsonObject;
+  status: VehicleStatus;
   updatedAt?: string;
   onClose: () => void;
   onEdit: () => void;
@@ -1113,8 +1150,8 @@ function VisualPreview({
   sections,
   vehicleSlug,
 }: {
-  meta: any;
-  sections: any;
+  meta: VehicleMeta;
+  sections: JsonObject;
   vehicleSlug: string;
 }) {
   const hasMeta = meta && Object.keys(meta).length > 0;
@@ -1222,7 +1259,13 @@ function VisualPreview({
             if (hiddenFor && hiddenFor.includes(vehicleSlug)) return null;
 
             const value = sections[s.key];
-            if (!value || Object.keys(value).length === 0) return null;
+            if (
+              !value ||
+              (Array.isArray(value) && value.length === 0) ||
+              (isJsonObject(value) && Object.keys(value).length === 0)
+            ) {
+              return null;
+            }
 
             return (
               <div
@@ -1242,8 +1285,8 @@ function VisualPreview({
   );
 }
 
-function PreviewValue({ value }: { value: any }) {
-  if (value === null || value === undefined) {
+function PreviewValue({ value }: { value: JsonValue }) {
+  if (value === null) {
     return <span className="text-sm text-slate-400 italic">null</span>;
   }
 
@@ -1297,7 +1340,7 @@ function PreviewValue({ value }: { value: any }) {
     );
   }
 
-  if (typeof value === "object") {
+  if (isJsonObject(value)) {
     return (
       <div className="space-y-2 pl-3 border-l-2 border-slate-200">
         {Object.entries(value).map(([k, v]) => (

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import type { RowDataPacket } from "mysql2";
 import bcrypt from "bcryptjs";
 import pool from "@/lib/db";
 import { logActivity } from "@/lib/activity";
@@ -11,6 +12,63 @@ import {
   RATE_LIMIT_WINDOW_MS,
   PAGE_SIZE_DEFAULT,
 } from "@/lib/constants";
+
+interface UserRow extends RowDataPacket {
+  id: number;
+  username: string;
+  email: string;
+  full_name: string | null;
+  avatar_url: string | null;
+  role: string | null;
+  role_id: number | null;
+  is_active: number | boolean;
+  created_at: string | Date;
+  last_login?: string | Date | null;
+  roles?: RoleSummary[];
+  role_ids?: number[];
+  role_name?: string;
+  role_slug?: string;
+  cities?: CitySummary[];
+  city_ids?: number[];
+  city_permissions?: { city_id: number; permissions: string[] }[];
+}
+
+interface RoleSummary {
+  id: number;
+  name: string;
+  slug: string;
+}
+
+interface RoleRow extends RowDataPacket, RoleSummary {
+  user_id?: number;
+}
+
+interface CitySummary {
+  id: number;
+  name: string;
+  state: string | null;
+  code?: string | null;
+}
+
+interface CityRow extends RowDataPacket, CitySummary {
+  user_id?: number;
+}
+
+interface CityPermissionRow extends RowDataPacket {
+  user_id?: number;
+  city_id: number;
+  permission_key: string;
+}
+
+interface CountRow extends RowDataPacket {
+  total: number | string;
+}
+
+interface ExistingUserRow extends RowDataPacket {
+  id: number;
+  username: string;
+  email: string;
+}
 
 // ============================================
 // GET - paginated list
@@ -33,7 +91,7 @@ export async function GET(request: NextRequest) {
     const status = searchParams.get("status") || "";
 
     const where: string[] = ["1=1"];
-    const params: any[] = [];
+    const params: (string | number)[] = [];
 
     if (search) {
       where.push("(u.username LIKE ? OR u.email LIKE ? OR u.full_name LIKE ?)");
@@ -53,51 +111,46 @@ export async function GET(request: NextRequest) {
 
     const whereClause = where.join(" AND ");
 
-    const [[countRows], [rows]] = (await Promise.all([
-      pool.query(
-        `SELECT COUNT(*) as total FROM users u WHERE ${whereClause}`,
-        params
-      ) as any,
-      pool.query(
+    const [[countRows], [rows]] = await Promise.all([
+      pool.query<CountRow[]>(`SELECT COUNT(*) as total FROM users u WHERE ${whereClause}`, params),
+      pool.query<UserRow[]>(
         `SELECT u.id, u.username, u.email, u.full_name, u.avatar_url,
                 u.role, u.role_id, u.is_active, u.created_at, u.last_login
          FROM users u
          WHERE ${whereClause}
          ORDER BY u.created_at DESC
-         LIMIT ${limit} OFFSET ${offset}`,
+         LIMIT ${limit} OFFSET ${offset}` ,
         params
-      ) as any,
-    ])) as any;
+      ),
+    ]);
 
-    const users = rows as any[];
-    const total = Number((countRows as any)[0]?.total) || 0;
+    const users = rows;
+    const total = Number(countRows[0]?.total) || 0;
 
     if (users.length > 0) {
       const userIds = users.map((u) => u.id);
 
-      const [[roleRows], [cityRows], [permRows]] = (await Promise.all([
-        pool.query(
+      const [[roleRows], [cityRows], [permRows]] = await Promise.all([
+        pool.query<RoleRow[]>(
           `SELECT ur.user_id, r.id, r.name, r.slug
            FROM user_roles ur JOIN roles r ON r.id = ur.role_id
            WHERE ur.user_id IN (?)`,
           [userIds]
-        ) as any,
-        pool.query(
+        ),
+        pool.query<CityRow[]>(
           `SELECT uc.user_id, c.id, c.name, c.state, c.code
            FROM user_cities uc JOIN cities c ON c.id = uc.city_id
            WHERE uc.user_id IN (?)`,
           [userIds]
-        ) as any,
-        pool.query(
-          `SELECT user_id, city_id, permission_key
+        ),
+        pool.query<CityPermissionRow[]>(`SELECT user_id, city_id, permission_key
            FROM user_city_permissions
-           WHERE user_id IN (?)`,
-          [userIds]
-        ) as any,
-      ])) as any;
+           WHERE user_id IN (?)`, [userIds]),
+      ]);
 
-      const roleMap: Record<number, any[]> = {};
-      (roleRows as any[]).forEach((row) => {
+      const roleMap: Record<number, RoleSummary[]> = {};
+      roleRows.forEach((row) => {
+        if (row.user_id === undefined) return;
         if (!roleMap[row.user_id]) roleMap[row.user_id] = [];
         roleMap[row.user_id].push({
           id: row.id,
@@ -106,8 +159,9 @@ export async function GET(request: NextRequest) {
         });
       });
 
-      const cityMap: Record<number, any[]> = {};
-      (cityRows as any[]).forEach((row) => {
+      const cityMap: Record<number, CitySummary[]> = {};
+      cityRows.forEach((row) => {
+        if (row.user_id === undefined) return;
         if (!cityMap[row.user_id]) cityMap[row.user_id] = [];
         cityMap[row.user_id].push({
           id: row.id,
@@ -118,7 +172,8 @@ export async function GET(request: NextRequest) {
       });
 
       const permMap: Record<number, Record<number, string[]>> = {};
-      (permRows as any[]).forEach((row) => {
+      permRows.forEach((row) => {
+        if (row.user_id === undefined) return;
         if (!permMap[row.user_id]) permMap[row.user_id] = {};
         if (!permMap[row.user_id][row.city_id]) permMap[row.user_id][row.city_id] = [];
         permMap[row.user_id][row.city_id].push(row.permission_key);
@@ -129,8 +184,8 @@ export async function GET(request: NextRequest) {
         u.roles = roles;
         u.role_ids = roles.map((r) => r.id);
         const primary = roles.find((r) => r.slug === "admin") || roles[0];
-        u.role_name = primary?.name || u.role;
-        u.role_slug = primary?.slug || u.role;
+        u.role_name = primary?.name || u.role || undefined;
+        u.role_slug = primary?.slug || u.role || undefined;
 
         u.cities = cityMap[u.id] || [];
         u.city_ids = (cityMap[u.id] || []).map((c) => c.id);
@@ -190,11 +245,10 @@ export async function POST(request: NextRequest) {
       city_permissions,
     } = parsed.data;
 
-    const [roleRows] = await connection.query(
-      `SELECT id, slug FROM roles WHERE id IN (?) AND is_active = 1`,
+    const [validRoles] = await connection.query<RoleRow[]>(
+      `SELECT id, name, slug FROM roles WHERE id IN (?) AND is_active = 1`,
       [role_ids]
     );
-    const validRoles = roleRows as any[];
     if (validRoles.length !== role_ids.length) {
       return NextResponse.json(
         { error: "One or more selected roles are invalid or inactive" },
@@ -202,11 +256,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const [existingUsers] = await connection.query(
+    const [existing] = await connection.query<ExistingUserRow[]>(
       "SELECT id, username, email FROM users WHERE username = ? OR email = ?",
       [username, email]
     );
-    const existing = existingUsers as any[];
     if (existing.length > 0) {
       const found = existing[0];
       if (found.username === username) {
@@ -246,7 +299,15 @@ export async function POST(request: NextRequest) {
         ]
       );
 
-      const newUserId = (result as any).insertId;
+      if (
+        typeof result !== "object" ||
+        result === null ||
+        !("insertId" in result) ||
+        typeof result.insertId !== "number"
+      ) {
+        throw new Error("User insert did not return an ID");
+      }
+      const newUserId = result.insertId;
 
       const roleValues = role_ids.map((rid: number) => [newUserId, rid]);
       await connection.query("INSERT INTO user_roles (user_id, role_id) VALUES ?", [
@@ -274,7 +335,7 @@ export async function POST(request: NextRequest) {
         ]);
       }
 
-      const permValues: any[] = [];
+      const permValues: (string | number)[][] = [];
       permList.forEach((cp) => {
         (cp.permissions || []).forEach((p) => {
           permValues.push([newUserId, cp.city_id, p]);
@@ -289,35 +350,36 @@ export async function POST(request: NextRequest) {
 
       await connection.commit();
 
-      const [newUserRows] = await connection.query(
+      const [newUserRows] = await connection.query<UserRow[]>(
         `SELECT id, username, email, full_name, avatar_url, role, role_id, is_active, created_at
          FROM users WHERE id = ?`,
         [newUserId]
       );
-      const created = (newUserRows as any[])[0];
+      const created = newUserRows[0];
+      if (!created) throw new Error("Created user could not be loaded");
 
-      const [createdRoles] = await connection.query(
+      const [createdRoles] = await connection.query<RoleRow[]>(
         `SELECT r.id, r.name, r.slug FROM user_roles ur
          JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = ?`,
         [newUserId]
       );
-      const [createdCities] = await connection.query(
+      const [createdCities] = await connection.query<CityRow[]>(
         `SELECT c.id, c.name, c.state, c.code FROM user_cities uc
          JOIN cities c ON c.id = uc.city_id WHERE uc.user_id = ?`,
         [newUserId]
       );
-      const [createdPerms] = await connection.query(
+      const [createdPerms] = await connection.query<CityPermissionRow[]>(
         `SELECT city_id, permission_key FROM user_city_permissions WHERE user_id = ?`,
         [newUserId]
       );
 
       created.roles = createdRoles;
-      created.role_ids = (createdRoles as any[]).map((r) => r.id);
+      created.role_ids = createdRoles.map((role) => role.id);
       created.cities = createdCities;
-      created.city_ids = (createdCities as any[]).map((c) => c.id);
+      created.city_ids = createdCities.map((city) => city.id);
 
       const grouped: Record<number, string[]> = {};
-      (createdPerms as any[]).forEach((row) => {
+      createdPerms.forEach((row) => {
         if (!grouped[row.city_id]) grouped[row.city_id] = [];
         grouped[row.city_id].push(row.permission_key);
       });

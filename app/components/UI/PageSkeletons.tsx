@@ -1,6 +1,6 @@
 "use client";
 
-import { Skeleton, SkeletonAvatar, SkeletonText } from "./Skeleton";
+import { Skeleton, SkeletonAvatar } from "./Skeleton";
 
 // ============================================================
 // Dashboard Skeleton — KPI cards + recent activity

@@ -22,6 +22,8 @@ interface SeoPage {
   updated_at: string;
 }
 
+const EMPTY_PAGES: SeoPage[] = [];
+
 export default function SeoUrlsPage() {
   const [search, setSearch] = useState("");
 
@@ -29,7 +31,7 @@ export default function SeoUrlsPage() {
     "/api/admin/seo/pages?limit=500",
     fetcher
   );
-  const pages = data?.pages || [];
+  const pages = data?.pages ?? EMPTY_PAGES;
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();

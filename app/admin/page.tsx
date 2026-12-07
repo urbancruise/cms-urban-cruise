@@ -1,6 +1,7 @@
 "use client";
 
 import { useScopedFetch } from "@/lib/use-scoped-fetch";
+import type { IconType } from "react-icons";
 import { DashboardSkeleton } from "@/app/components/UI/PageSkeletons";
 import {
   MdOutlinePeople,
@@ -114,7 +115,7 @@ function StatCard({
   label: string;
   value: string | number;
   sub?: string;
-  icon: any;
+  icon: IconType;
   color: "teal" | "amber" | "sky" | "green";
 }) {
   const colors = {

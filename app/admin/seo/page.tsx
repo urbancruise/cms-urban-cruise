@@ -4,6 +4,7 @@ import { useState } from "react";
 import useSWR from "swr";
 import { fetcher } from "@/lib/swr-config";
 import Link from "next/link";
+import type { IconType } from "react-icons";
 import {
   MdOutlineTrendingUp,
   MdOutlineCheckCircle,
@@ -304,7 +305,7 @@ function StatCard({
   color,
   href,
 }: {
-  icon: any;
+  icon: IconType;
   label: string;
   value: number;
   sub?: string;
@@ -346,12 +347,12 @@ function StatusCard({
   status,
   href,
 }: {
-  icon: any;
+  icon: IconType;
   label: string;
   status: string;
   href: string;
 }) {
-  const statusConfig: Record<string, { color: string; label: string; icon: any }> = {
+  const statusConfig: Record<string, { color: string; label: string; icon: IconType }> = {
     ok: {
       color: "bg-green-50 text-green-700 border-green-200",
       label: "Healthy",
@@ -410,7 +411,7 @@ function QuickAction({
 }: {
   label: string;
   href: string;
-  icon: any;
+  icon: IconType;
 }) {
   return (
     <Link

@@ -1,59 +1,28 @@
 "use client";
 
-import { useEffect, useState } from "react";
-
 interface PasswordStrengthProps {
   password: string;
 }
 
+function getPasswordStrength(password: string) {
+  if (!password) return { score: 0, label: "Weak", color: "red", percentage: 0 };
+
+  let score = 0;
+  if (password.length >= 6) score++;
+  if (password.length >= 10) score++;
+  if (/[a-z]/.test(password)) score++;
+  if (/[A-Z]/.test(password)) score++;
+  if (/[0-9]/.test(password)) score++;
+  if (/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(password)) score++;
+
+  if (score >= 6) return { score, label: "Strong", color: "green", percentage: 100 };
+  if (score >= 4) return { score, label: "Good", color: "yellow", percentage: 70 };
+  if (score >= 2) return { score, label: "Fair", color: "orange", percentage: 40 };
+  return { score, label: "Weak", color: "red", percentage: 20 };
+}
+
 export default function PasswordStrength({ password }: PasswordStrengthProps) {
-  const [strength, setStrength] = useState({
-    score: 0,
-    label: "Weak",
-    color: "red",
-    percentage: 0,
-  });
-
-  useEffect(() => {
-    if (!password) {
-      setStrength({ score: 0, label: "Weak", color: "red", percentage: 0 });
-      return;
-    }
-
-    let score = 0;
-
-    if (password.length >= 6) score++;
-    if (password.length >= 10) score++;
-    if (/[a-z]/.test(password)) score++;
-    if (/[A-Z]/.test(password)) score++;
-    if (/[0-9]/.test(password)) score++;
-    if (/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(password)) score++;
-
-    let label = "Weak";
-    let color = "red";
-    let percentage = 0;
-
-    if (score >= 6) {
-      label = "Strong";
-      color = "green";
-      percentage = 100;
-    } else if (score >= 4) {
-      label = "Good";
-      color = "yellow";
-      percentage = 70;
-    } else if (score >= 2) {
-      label = "Fair";
-      color = "orange";
-      percentage = 40;
-    } else {
-      label = "Weak";
-      color = "red";
-      percentage = 20;
-    }
-
-    setStrength({ score, label, color, percentage });
-  }, [password]);
-
+  const strength = getPasswordStrength(password);
   if (!password) return null;
 
   return (

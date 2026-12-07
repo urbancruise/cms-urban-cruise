@@ -5,9 +5,6 @@ import {
   MdClose,
   MdOutlineCloudUpload,
   MdOutlineAnchor,
-  MdOutlineCalendarToday,
-  MdOutlineLocationOn,
-  MdOutlineAttachMoney,
 } from "react-icons/md";
 
 interface AddCruiseModalProps {

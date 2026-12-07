@@ -1,20 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 
 export function usePagination(total: number, pageSize = 20) {
   const [page, setPage] = useState(1);
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
-
-  useEffect(() => {
-    if (page > totalPages) setPage(1);
-  }, [totalPages]);
+  const currentPage = page > totalPages ? 1 : page;
 
   const next = useCallback(
-    () => setPage((p) => Math.min(p + 1, totalPages)),
-    [totalPages]
+    () => setPage(Math.min(currentPage + 1, totalPages)),
+    [currentPage, totalPages]
   );
-  const prev = useCallback(() => setPage((p) => Math.max(p - 1, 1)), []);
+  const prev = useCallback(() => setPage(Math.max(currentPage - 1, 1)), [currentPage]);
   const goTo = useCallback(
     (p: number) => setPage(Math.min(Math.max(1, p), totalPages)),
     [totalPages]
@@ -22,12 +19,12 @@ export function usePagination(total: number, pageSize = 20) {
   const reset = useCallback(() => setPage(1), []);
 
   return {
-    page,
+    page: currentPage,
     totalPages,
     next,
     prev,
     goTo,
     reset,
-    offset: (page - 1) * pageSize,
+    offset: (currentPage - 1) * pageSize,
   };
 }

@@ -1,6 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
+import type { RowDataPacket } from "mysql2/promise";
 import bcrypt from "bcryptjs";
 import pool from "@/lib/db";
+
+interface ResetUserRow extends RowDataPacket {
+  id: number;
+  email: string;
+  username: string;
+  role: string;
+  reset_token: string;
+  reset_token_expiry: string | Date;
+}
 
 export async function POST(request: NextRequest) {
   try {
@@ -48,14 +58,13 @@ export async function POST(request: NextRequest) {
     }
 
     // Find user with valid token
-    const [rows] = await pool.query(
+    const [users] = await pool.query<ResetUserRow[]>(
       `SELECT id, email, username, role, reset_token, reset_token_expiry 
        FROM users 
        WHERE reset_token = ? AND reset_token_expiry > NOW() AND role = 'admin'`,
       [token]
     );
 
-    const users = rows as any[];
     if (users.length === 0) {
       return NextResponse.json(
         { error: "Invalid or expired reset token" },

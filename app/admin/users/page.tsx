@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo } from "react";
 import useSWR from "swr";
 import { fetcher } from "@/lib/swr-config";
 import { api } from "@/lib/api";
+import { getErrorMessage } from "@/lib/error-message";
 import { TableSkeleton, ModalFormSkeleton } from "@/app/components/UI/PageSkeletons";
 import {
   MdOutlinePersonAdd,
@@ -429,13 +430,12 @@ export default function UsersManagementPage() {
   const [formLoading, setFormLoading] = useState(false);
 
   useEffect(() => {
-    const t = setTimeout(() => setDebouncedSearch(searchTerm), 400);
+    const t = setTimeout(() => {
+      setDebouncedSearch(searchTerm);
+      setPage(1);
+    }, 400);
     return () => clearTimeout(t);
   }, [searchTerm]);
-
-  useEffect(() => {
-    setPage(1);
-  }, [debouncedSearch, selectedRole, selectedStatus]);
 
   // Users — SWR
   const usersKey = useMemo(() => {
@@ -496,9 +496,9 @@ export default function UsersManagementPage() {
       resetForm();
       setIsCreateModalOpen(false);
       alert("User created successfully!");
-    } catch (error: any) {
+    } catch (error) {
       console.error(error);
-      setFormErrors({ general: error.message || "Failed to create user." });
+      setFormErrors({ general: getErrorMessage(error, "Failed to create user.") });
     } finally {
       setFormLoading(false);
     }
@@ -511,7 +511,7 @@ export default function UsersManagementPage() {
     if (!selectedUser) return;
 
     try {
-      const payload: any = {
+      const payload = {
         username: formData.username,
         email: formData.email,
         full_name: formData.full_name,
@@ -520,8 +520,8 @@ export default function UsersManagementPage() {
         is_active: Boolean(formData.is_active),
         city_ids: formData.city_ids,
         city_permissions: formData.city_permissions,
+        ...(formData.password ? { password: formData.password } : {}),
       };
-      if (formData.password) payload.password = formData.password;
 
       await api(`/api/admin/users/${selectedUser.id}`, {
         method: "PUT",
@@ -532,9 +532,9 @@ export default function UsersManagementPage() {
       resetForm();
       setIsEditModalOpen(false);
       alert("User updated successfully!");
-    } catch (error: any) {
+    } catch (error) {
       console.error(error);
-      setFormErrors({ general: error.message || "Failed to update user." });
+      setFormErrors({ general: getErrorMessage(error, "Failed to update user.") });
     } finally {
       setFormLoading(false);
     }
@@ -551,9 +551,9 @@ export default function UsersManagementPage() {
       await api(`/api/admin/users/${user.id}`, { method: "DELETE" });
       await mutateUsers();
       alert("User deleted successfully!");
-    } catch (error: any) {
+    } catch (error) {
       console.error(error);
-      alert(error.message || "Failed to delete user.");
+      alert(getErrorMessage(error, "Failed to delete user."));
     }
   };
 
@@ -647,7 +647,10 @@ export default function UsersManagementPage() {
         <div className="flex gap-2">
           <select
             value={selectedRole}
-            onChange={(e) => setSelectedRole(e.target.value)}
+            onChange={(e) => {
+              setSelectedRole(e.target.value);
+              setPage(1);
+            }}
             className="px-4 py-2 border border-slate-200 rounded-lg bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500"
           >
             <option value="All">All Roles</option>
@@ -659,7 +662,10 @@ export default function UsersManagementPage() {
           </select>
           <select
             value={selectedStatus}
-            onChange={(e) => setSelectedStatus(e.target.value)}
+            onChange={(e) => {
+              setSelectedStatus(e.target.value);
+              setPage(1);
+            }}
             className="px-4 py-2 border border-slate-200 rounded-lg bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500"
           >
             <option value="All">All Status</option>

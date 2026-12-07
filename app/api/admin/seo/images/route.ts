@@ -1,8 +1,35 @@
+import { getHttpErrorDetails } from "@/lib/error-message";
 import { NextRequest, NextResponse } from "next/server";
+import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import jwt from "jsonwebtoken";
 import pool from "@/lib/db";
 import { rateLimit } from "@/lib/rate-limit";
 import { revalidateWebsite } from "@/lib/revalidate";
+
+interface PermissionRow extends RowDataPacket {
+  permissions: string | string[] | null;
+}
+
+interface SeoImageRow extends RowDataPacket {
+  id: number;
+  city_id: number | null;
+  page_path: string;
+  image_url: string;
+  public_id: string | null;
+  alt_text: string | null;
+  title_text: string | null;
+  caption: string | null;
+  has_alt: number | boolean;
+  updated_at: string | Date;
+}
+
+interface CountRow extends RowDataPacket {
+  total: number | string;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 
 async function requireAuth(request: NextRequest) {
   const token = request.cookies.get("token")?.value;
@@ -21,22 +48,24 @@ async function requireSeoAccess(request: NextRequest) {
     (Array.isArray(decoded.roles) && decoded.roles.includes("admin"));
   if (isAdmin) return decoded;
 
-  const [rows] = (await pool.query(
+  const [rows] = await pool.query<PermissionRow[]>(
     `SELECT r.permissions FROM user_roles ur
      JOIN roles r ON r.id = ur.role_id
      WHERE ur.user_id = ? AND r.is_active = 1`,
     [decoded.userId]
-  )) as any;
+  );
 
   const set = new Set<string>();
-  (rows as any[]).forEach((r) => {
+  rows.forEach((r) => {
     let perms: string[] = [];
     try {
-      perms = Array.isArray(r.permissions)
-        ? r.permissions
-        : typeof r.permissions === "string"
+      const parsed: unknown =
+        typeof r.permissions === "string"
           ? JSON.parse(r.permissions)
-          : [];
+          : r.permissions;
+      perms = Array.isArray(parsed)
+        ? parsed.filter((permission): permission is string => typeof permission === "string")
+        : [];
     } catch {}
     perms.forEach((p) => set.add(p));
   });
@@ -62,7 +91,7 @@ export async function GET(request: NextRequest) {
     const offset = Math.max(Number(searchParams.get("offset")) || 0, 0);
 
     const where: string[] = ["1=1"];
-    const params: any[] = [];
+    const params: (string | number)[] = [];
 
     if (filter === "missing_alt") where.push("has_alt = 0");
     if (pagePath) {
@@ -76,26 +105,27 @@ export async function GET(request: NextRequest) {
 
     const whereClause = where.join(" AND ");
 
-    const [rows] = (await pool.query(
+    const [rows] = await pool.query<SeoImageRow[]>(
       `SELECT * FROM seo_images
        WHERE ${whereClause}
        ORDER BY updated_at DESC
        LIMIT ${limit} OFFSET ${offset}`,
       params
-    )) as any;
+    );
 
-    const [countRows] = (await pool.query(
+    const [countRows] = await pool.query<CountRow[]>(
       `SELECT COUNT(*) AS total FROM seo_images WHERE ${whereClause}`,
       params
-    )) as any;
+    );
 
     return NextResponse.json({
       images: rows,
-      total: Number((countRows as any[])[0]?.total) || 0,
+      total: Number(countRows[0]?.total) || 0,
     });
-  } catch (err: any) {
-    if (err.status) {
-      return NextResponse.json({ error: err.message }, { status: err.status });
+  } catch (err: unknown) {
+    const httpError = getHttpErrorDetails(err);
+    if (httpError) {
+      return NextResponse.json({ error: httpError.message }, { status: httpError.status });
     }
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
@@ -107,7 +137,11 @@ export async function POST(request: NextRequest) {
     if (!rl.ok) return rl.response!;
 
     await requireSeoAccess(request);
-    const body = await request.json();
+    const body: unknown = await request.json();
+
+    if (!isRecord(body)) {
+      return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+    }
 
     const { city_id, page_path, image_url, public_id, alt_text } = body;
 
@@ -138,16 +172,22 @@ export async function POST(request: NextRequest) {
       );
     }
     const safeAltText = typeof alt_text === "string" ? alt_text.trim() : "";
+    const cityId =
+      typeof city_id === "number" && Number.isSafeInteger(city_id) && city_id > 0
+        ? city_id
+        : null;
+    const publicId =
+      typeof public_id === "string" && public_id.trim() ? public_id.trim() : null;
 
-    const [result] = await pool.query(
+    const [result] = await pool.query<ResultSetHeader>(
       `INSERT INTO seo_images
        (city_id, page_path, image_url, public_id, alt_text, has_alt)
        VALUES (?, ?, ?, ?, ?, ?)`,
       [
-        city_id || null,
+        cityId,
         page_path.trim(),
         imageUrl.toString(),
-        public_id || null,
+        publicId,
         safeAltText || null,
         safeAltText ? 1 : 0,
       ]
@@ -156,12 +196,13 @@ export async function POST(request: NextRequest) {
     await revalidateWebsite({});
 
     return NextResponse.json(
-      { success: true, id: (result as any).insertId },
+      { success: true, id: result.insertId },
       { status: 201 }
     );
-  } catch (err: any) {
-    if (err.status) {
-      return NextResponse.json({ error: err.message }, { status: err.status });
+  } catch (err: unknown) {
+    const httpError = getHttpErrorDetails(err);
+    if (httpError) {
+      return NextResponse.json({ error: httpError.message }, { status: httpError.status });
     }
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
@@ -172,22 +213,23 @@ export async function DELETE(request: NextRequest) {
     const rl = rateLimit(request, { windowMs: 60_000, max: 30 });
     if (!rl.ok) return rl.response!;
     await requireSeoAccess(request);
-    const body = await request.json();
-    const id = Number(body.id);
+    const body: unknown = await request.json();
+    const id = Number(isRecord(body) ? body.id : undefined);
     if (!Number.isSafeInteger(id) || id <= 0) {
       return NextResponse.json({ error: "A valid image id is required." }, { status: 400 });
     }
 
-    const [result] = await pool.query("DELETE FROM seo_images WHERE id = ?", [id]);
-    if ((result as any).affectedRows === 0) {
+    const [result] = await pool.query<ResultSetHeader>("DELETE FROM seo_images WHERE id = ?", [id]);
+    if (result.affectedRows === 0) {
       return NextResponse.json({ error: "Image not found." }, { status: 404 });
     }
     await revalidateWebsite({});
 
     return NextResponse.json({ success: true });
-  } catch (err: any) {
-    if (err.status) {
-      return NextResponse.json({ error: err.message }, { status: err.status });
+  } catch (err: unknown) {
+    const httpError = getHttpErrorDetails(err);
+    if (httpError) {
+      return NextResponse.json({ error: httpError.message }, { status: httpError.status });
     }
     console.error("[seo/images DELETE]", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
@@ -200,28 +242,39 @@ export async function PATCH(request: NextRequest) {
     if (!rl.ok) return rl.response!;
 
     await requireSeoAccess(request);
-    const body = await request.json();
+    const body: unknown = await request.json();
+    if (!isRecord(body)) {
+      return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+    }
     const { id, alt_text, title_text, caption } = body;
 
-    if (!id) {
-      return NextResponse.json({ error: "id required" }, { status: 400 });
+    const imageId = Number(id);
+    if (!Number.isSafeInteger(imageId) || imageId <= 0) {
+      return NextResponse.json({ error: "A valid image id is required." }, { status: 400 });
     }
 
-    const hasAlt = alt_text && alt_text.trim() ? 1 : 0;
+    const safeAltText =
+      typeof alt_text === "string" && alt_text.trim() ? alt_text.trim() : null;
+    const safeTitleText =
+      typeof title_text === "string" && title_text.trim() ? title_text.trim() : null;
+    const safeCaption =
+      typeof caption === "string" && caption.trim() ? caption.trim() : null;
+    const hasAlt = safeAltText ? 1 : 0;
 
     await pool.query(
       `UPDATE seo_images
        SET alt_text = ?, title_text = ?, caption = ?, has_alt = ?
        WHERE id = ?`,
-      [alt_text || null, title_text || null, caption || null, hasAlt, id]
+      [safeAltText, safeTitleText, safeCaption, hasAlt, imageId]
     );
 
     await revalidateWebsite({});
 
     return NextResponse.json({ success: true });
-  } catch (err: any) {
-    if (err.status) {
-      return NextResponse.json({ error: err.message }, { status: err.status });
+  } catch (err: unknown) {
+    const httpError = getHttpErrorDetails(err);
+    if (httpError) {
+      return NextResponse.json({ error: httpError.message }, { status: httpError.status });
     }
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }

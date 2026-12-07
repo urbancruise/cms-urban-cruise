@@ -74,7 +74,12 @@ if (typeof setInterval !== "undefined") {
     }
   }, 300_000);
   // Prevent the interval from holding the process open in edge runtimes
-  if (typeof timer === "object" && "unref" in timer) {
-    (timer as any).unref?.();
+  if (
+    typeof timer === "object" &&
+    timer !== null &&
+    "unref" in timer &&
+    typeof timer.unref === "function"
+  ) {
+    timer.unref();
   }
 }

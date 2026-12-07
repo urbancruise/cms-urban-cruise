@@ -1,5 +1,11 @@
 import { NextRequest } from "next/server";
+import type { RowDataPacket } from "mysql2/promise";
 import pool from "@/lib/db";
+
+interface ApiKeyRow extends RowDataPacket {
+  id: number;
+  name: string;
+}
 
 const PUBLIC_HEADER = "x-api-key";
 
@@ -21,16 +27,16 @@ export async function requireApiKey(request: NextRequest): Promise<ApiKeyResult>
   }
 
   try {
-    const [rows] = (await pool.query(
+    const [rows] = await pool.query<ApiKeyRow[]>(
       `SELECT id, name FROM api_keys
        WHERE api_key = ? AND is_active = 1
        LIMIT 1`,
       [key]
-    )) as any;
+    );
 
-    console.log("[public-auth] DB rows found:", (rows as any[]).length);
+    console.log("[public-auth] DB rows found:", rows.length);
 
-    const record = (rows as any[])[0];
+    const record = rows[0];
     if (!record) {
       return { ok: false, error: "Invalid API key" };
     }

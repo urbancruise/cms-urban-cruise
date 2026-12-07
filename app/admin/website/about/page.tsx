@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import useSWR from "swr";
 import dynamic from "next/dynamic";
+import { usePathname } from "next/navigation";
 import {
   MdOutlineArticle,
   MdOutlineEdit,
@@ -59,6 +60,16 @@ const ContactPreviewModal = dynamic(() =>
     (module) => module.ContactPreviewModal
   )
 );
+const CareersEditorModal = dynamic(() =>
+  import("@/app/components/UI/CareersEditorModal").then(
+    (module) => module.CareersEditorModal
+  )
+);
+const CareersPreviewModal = dynamic(() =>
+  import("@/app/components/UI/CareersEditorModal").then(
+    (module) => module.CareersPreviewModal
+  )
+);
 
 type Status = "draft" | "published" | "archived";
 type AboutPageContent = Record<string, unknown>;
@@ -78,6 +89,8 @@ interface AboutRecord {
 const EMPTY_CITIES: City[] = [];
 
 export default function WebsiteAboutPage() {
+  const pathname = usePathname();
+  const isCareersRoute = pathname?.startsWith("/admin/website/careers");
   const { user, hasCityPermission } = useAuth();
   const [selectedCityId, setSelectedCityId] = useState<number | null>(null);
   const [editing, setEditing] = useState(false);
@@ -96,6 +109,10 @@ export default function WebsiteAboutPage() {
   const [previewingContact, setPreviewingContact] = useState(false);
   const [savingContact, setSavingContact] = useState(false);
   const [contactSaveError, setContactSaveError] = useState("");
+  const [editingCareers, setEditingCareers] = useState(false);
+  const [previewingCareers, setPreviewingCareers] = useState(false);
+  const [savingCareers, setSavingCareers] = useState(false);
+  const [careersSaveError, setCareersSaveError] = useState("");
 
   const { data: citiesData, isLoading: citiesLoading } = useSWR<{
     cities: City[];
@@ -136,8 +153,16 @@ export default function WebsiteAboutPage() {
     WEBSITE_PAGE_PERMISSIONS.contact,
     activeCityId
   );
+  const canEditCareers = hasCityPermission(
+    WEBSITE_PAGE_PERMISSIONS.careers,
+    activeCityId
+  );
   const hasAnyPagePermission =
-    canEdit || canEditTestimonials || canEditPartner || canEditContact;
+    canEdit ||
+    canEditTestimonials ||
+    canEditPartner ||
+    canEditContact ||
+    canEditCareers;
   const {
     data,
     error: loadError,
@@ -186,6 +211,18 @@ export default function WebsiteAboutPage() {
     fetcher
   );
   const contactRecord = contactData?.contact ?? null;
+  const {
+    data: careersData,
+    error: careersLoadError,
+    isLoading: careersLoading,
+    mutate: mutateCareers,
+  } = useSWR<{ careers: AboutRecord | null }>(
+    activeCityId && canEditCareers
+      ? `/api/admin/website/careers?city_id=${activeCityId}`
+      : null,
+    fetcher
+  );
+  const careersRecord = careersData?.careers ?? null;
 
   const save = async (
     content: AboutPageContent,
@@ -281,16 +318,40 @@ export default function WebsiteAboutPage() {
     }
   };
 
+  const saveCareers = async (
+    content: AboutPageContent,
+    status: Status
+  ) => {
+    if (!activeCityId) throw new Error("No city selected.");
+    setSavingCareers(true);
+    setCareersSaveError("");
+    try {
+      await api("/api/admin/website/careers", {
+        method: "PUT",
+        body: { cityId: activeCityId, content, status },
+      });
+      await mutateCareers();
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Could not save Careers.";
+      setCareersSaveError(message);
+      throw error;
+    } finally {
+      setSavingCareers(false);
+    }
+  };
+
   return (
     <div className="p-8">
       <div className="mb-8 flex items-center justify-between gap-4">
         <div>
           <h1 className="flex items-center gap-3 text-3xl font-bold text-slate-900">
             <MdOutlineArticle className="h-8 w-8 text-teal-600" />
-            Website About Us
+            {isCareersRoute ? "Website Careers" : "Website About Us"}
           </h1>
           <p className="mt-1 text-slate-500">
-            Manage the About Us page content shown on the public website
+            Manage the {isCareersRoute ? "Careers" : "About Us"} page content shown
+            on the public website
           </p>
         </div>
         <button
@@ -300,6 +361,7 @@ export default function WebsiteAboutPage() {
             void mutateTestimonials();
             void mutatePartner();
             void mutateContact();
+            void mutateCareers();
           }}
           disabled={!activeCityId || contentLoading}
           className="rounded-lg border border-slate-200 p-2 hover:bg-slate-50 disabled:opacity-50"
@@ -309,7 +371,7 @@ export default function WebsiteAboutPage() {
         </button>
       </div>
 
-      {citiesLoading && <CardGridSkeleton count={4} />}
+      {citiesLoading && <CardGridSkeleton count={5} />}
 
       {!citiesLoading && cities.length === 0 && (
         <div className="rounded-xl border border-slate-200 bg-white py-16 text-center">
@@ -347,6 +409,9 @@ export default function WebsiteAboutPage() {
                   setEditingContact(false);
                   setPreviewingContact(false);
                   setContactSaveError("");
+                  setEditingCareers(false);
+                  setPreviewingCareers(false);
+                  setCareersSaveError("");
                 }}
                 disabled={!canAccessAnyPage(city.id)}
                 className={`rounded-full px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
@@ -692,6 +757,88 @@ export default function WebsiteAboutPage() {
                   </button>
                 </div>
               </div>
+              <div className="group flex flex-col rounded-xl border border-slate-200 bg-white p-5 transition-all hover:shadow-md">
+                <div className="mb-2 flex items-start justify-between gap-3">
+                  <h2 className="font-semibold text-slate-900">Careers Page</h2>
+                  <span
+                    className={`rounded-full border px-2 py-0.5 text-xs font-medium ${
+                      careersRecord?.status === "published"
+                        ? "border-teal-200 bg-teal-50 text-teal-700"
+                        : careersRecord?.status === "draft"
+                          ? "border-amber-200 bg-amber-50 text-amber-700"
+                          : careersRecord?.status === "archived"
+                            ? "border-slate-200 bg-slate-100 text-slate-600"
+                            : "border-slate-200 bg-slate-100 text-slate-500"
+                    }`}
+                  >
+                    {!canEditCareers
+                      ? "no-access"
+                      : careersLoading
+                        ? "loading"
+                        : careersLoadError
+                          ? "error"
+                          : careersRecord?.status || "not-created"}
+                  </span>
+                </div>
+                <p className="mb-1 font-mono text-xs text-slate-400">
+                  {cities.find((city) => city.id === activeCityId)?.name}
+                  {" · careers-at-urban-cruise"}
+                </p>
+                {careersRecord?.updated_at && (
+                  <p className="text-[10px] text-slate-400">
+                    Updated{" "}
+                    {new Date(careersRecord.updated_at).toLocaleDateString(
+                      "en-IN",
+                      {
+                        day: "2-digit",
+                        month: "short",
+                        year: "numeric",
+                      }
+                    )}
+                  </p>
+                )}
+                {careersLoadError && (
+                  <p className="mt-2 text-xs text-red-600">
+                    Could not load Careers content:{" "}
+                    {careersLoadError instanceof Error
+                      ? careersLoadError.message
+                      : "Unknown error"}
+                  </p>
+                )}
+                {!canEditCareers && (
+                  <p className="mt-2 text-xs text-amber-700">
+                    You do not have Careers permission for this city.
+                  </p>
+                )}
+                {careersSaveError && (
+                  <p className="mt-2 text-xs text-red-600">
+                    {careersSaveError}
+                  </p>
+                )}
+                <div className="mt-auto flex items-center gap-2 border-t border-slate-100 pt-3">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewingCareers(true)}
+                    disabled={!careersRecord || !canEditCareers}
+                    className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-2 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <MdOutlineVisibility className="h-3.5 w-3.5" />
+                    Preview
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCareersSaveError("");
+                      setEditingCareers(true);
+                    }}
+                    disabled={!canEditCareers || careersLoading || !!careersLoadError}
+                    className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50 px-2 py-1.5 text-xs font-medium text-teal-700 transition-colors hover:border-teal-300 hover:bg-teal-100 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <MdOutlineEdit className="h-3.5 w-3.5" />
+                    {careersRecord ? "Edit" : "Create"}
+                  </button>
+                </div>
+              </div>
             </div>
           )}
         </>
@@ -798,6 +945,32 @@ export default function WebsiteAboutPage() {
             onEdit={() => {
               setPreviewingContact(false);
               setEditingContact(true);
+            }}
+          />
+        )}
+      {editingCareers && activeCityId && canEditCareers && (
+        <CareersEditorModal
+          key={`careers-${activeCityId}`}
+          cityName={cities.find((city) => city.id === activeCityId)?.name || ""}
+          initial={careersRecord}
+          saving={savingCareers}
+          onSave={saveCareers}
+          onClose={() => setEditingCareers(false)}
+        />
+      )}
+      {previewingCareers &&
+        activeCityId &&
+        careersRecord &&
+        canEditCareers && (
+          <CareersPreviewModal
+            cityName={
+              cities.find((city) => city.id === activeCityId)?.name || ""
+            }
+            record={careersRecord}
+            onClose={() => setPreviewingCareers(false)}
+            onEdit={() => {
+              setPreviewingCareers(false);
+              setEditingCareers(true);
             }}
           />
         )}

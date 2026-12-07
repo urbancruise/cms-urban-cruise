@@ -14,7 +14,7 @@ export default function DashboardPage() {
         if (!response.ok) {
           router.push("/login");
         }
-      } catch (error) {
+      } catch (_error) {
         router.push("/login");
       }
     };

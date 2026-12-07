@@ -2,6 +2,35 @@ import { NextRequest, NextResponse } from "next/server";
 import jwt from "jsonwebtoken";
 import pool from "@/lib/db";
 import { rateLimit } from "@/lib/rate-limit";
+import type { RowDataPacket } from "mysql2";
+
+interface ActivityRow extends RowDataPacket {
+  id: number;
+  user_id: number | null;
+  user_name: string | null;
+  action: string;
+  entity_type: string;
+  entity_id: number | null;
+  entity_name: string | null;
+  changes: unknown;
+  ip_address: string | null;
+  created_at: string | Date;
+}
+
+interface ActivityCountRow extends RowDataPacket {
+  total: number | string;
+}
+
+function isHttpError(error: unknown): error is { status: number; message: string } {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "status" in error &&
+    typeof error.status === "number" &&
+    "message" in error &&
+    typeof error.message === "string"
+  );
+}
 
 async function requireAdmin(request: NextRequest) {
   const token = request.cookies.get("token")?.value;
@@ -45,7 +74,7 @@ export async function GET(request: NextRequest) {
     const offset = Math.max(Number(searchParams.get("offset")) || 0, 0);
 
     const where: string[] = ["1=1"];
-    const params: any[] = [];
+    const params: (string | number)[] = [];
 
     if (entityType) {
       where.push("entity_type = ?");
@@ -67,7 +96,7 @@ export async function GET(request: NextRequest) {
 
     const whereClause = where.join(" AND ");
 
-    const [rows] = (await pool.query(
+    const [rows] = await pool.query<ActivityRow[]>(
       `SELECT id, user_id, user_name, action, entity_type, entity_id,
               entity_name, changes, ip_address, created_at
        FROM activity_log
@@ -75,23 +104,25 @@ export async function GET(request: NextRequest) {
        ORDER BY created_at DESC
        LIMIT ${limit} OFFSET ${offset}`,
       params
-    )) as any;
+    );
 
-    const [countRows] = (await pool.query(
+    const [countRows] = await pool.query<ActivityCountRow[]>(
       `SELECT COUNT(*) as total FROM activity_log WHERE ${whereClause}`,
       params
-    )) as any;
+    );
 
-    const activities = (rows as any[]).map((r) => ({
-      ...r,
+    const activities = rows.map((row) => ({
+      ...row,
       changes:
-        typeof r.changes === "string" ? safeJsonParse(r.changes) : r.changes || null,
+        typeof row.changes === "string"
+          ? safeJsonParse(row.changes)
+          : row.changes || null,
     }));
 
     return NextResponse.json(
       {
         activities,
-        total: Number((countRows as any)[0]?.total) || 0,
+        total: Number(countRows[0]?.total) || 0,
         limit,
         offset,
       },
@@ -101,8 +132,8 @@ export async function GET(request: NextRequest) {
         },
       }
     );
-  } catch (err: any) {
-    if (err.status) {
+  } catch (err) {
+    if (isHttpError(err)) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
     console.error("Get activity error:", err);

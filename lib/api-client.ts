@@ -26,7 +26,7 @@ interface ApiOptions {
   cache?: RequestCache;
 }
 
-export async function api<T = any>(path: string, opts: ApiOptions = {}): Promise<T> {
+export async function api<T = unknown>(path: string, opts: ApiOptions = {}): Promise<T> {
   const method = opts.method ?? "GET";
   const headers: Record<string, string> = {
     Accept: "application/json",

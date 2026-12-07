@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import useSWR from "swr";
 import { fetcher } from "@/lib/swr-config";
 import { api } from "@/lib/api";
@@ -8,8 +8,6 @@ import {
   MdOutlineShare,
   MdOutlineSave,
   MdOutlineCheckCircle,
-  MdOutlineFacebook,
-  MdOutlineImage,
 } from "react-icons/md";
 
 export default function SeoSocialPage() {
@@ -17,22 +15,21 @@ export default function SeoSocialPage() {
     "/api/admin/seo/settings",
     fetcher
   );
-  const [ogImage, setOgImage] = useState("");
-  const [twitterHandle, setTwitterHandle] = useState("");
-  const [twitterCard, setTwitterCard] = useState("summary_large_image");
+  const [ogImageOverride, setOgImage] = useState<string | undefined>();
+  const [twitterHandleOverride, setTwitterHandle] = useState<string | undefined>();
+  const [twitterCardOverride, setTwitterCard] = useState<string | undefined>();
+  const ogImage = ogImageOverride ?? data?.settings.default_og_image ?? "";
+  const twitterHandle =
+    twitterHandleOverride ?? data?.settings.default_twitter_handle ?? "";
+  const twitterCard =
+    twitterCardOverride ??
+    data?.settings.default_twitter_card ??
+    "summary_large_image";
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<{
     type: "success" | "error";
     message: string;
   } | null>(null);
-
-  useEffect(() => {
-    if (data?.settings) {
-      setOgImage(data.settings.default_og_image || "");
-      setTwitterHandle(data.settings.default_twitter_handle || "");
-      setTwitterCard(data.settings.default_twitter_card || "summary_large_image");
-    }
-  }, [data]);
 
   const save = async () => {
     setSaving(true);

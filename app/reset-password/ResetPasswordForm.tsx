@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
@@ -10,6 +10,7 @@ import {
   MdOutlineVisibilityOff,
 } from "react-icons/md";
 import PasswordStrength from "@/app/components/Auth/PasswordStrength";
+import { getErrorMessage } from "@/lib/error-message";
 
 export default function ResetPasswordForm() {
   const router = useRouter();
@@ -26,17 +27,10 @@ export default function ResetPasswordForm() {
     password?: string;
     confirmPassword?: string;
     general?: string;
-  }>({});
+  }>(() => (token ? {} : { general: "Invalid or missing reset token" }));
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
-  const [tokenValid, setTokenValid] = useState(true);
-
-  useEffect(() => {
-    if (!token) {
-      setTokenValid(false);
-      setErrors({ general: "Invalid or missing reset token" });
-    }
-  }, [token]);
+  const tokenValid = Boolean(token);
 
   const validatePassword = (value: string) => {
     if (!value) return "Password is required";
@@ -105,8 +99,8 @@ export default function ResetPasswordForm() {
       setTimeout(() => {
         router.push("/login?reset=true");
       }, 3000);
-    } catch (err: any) {
-      setErrors({ general: err.message || "An error occurred" });
+    } catch (err) {
+      setErrors({ general: getErrorMessage(err) });
     } finally {
       setLoading(false);
     }
