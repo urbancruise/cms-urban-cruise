@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useMemo, useState, type FormEvent } from "react";
 import useSWR from "swr";
 import {
@@ -586,24 +587,115 @@ export default function WebsiteOfferPopupPage() {
 
               <aside className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm md:p-6">
                 <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  Preview
+                  {activeCityName} popup preview
                 </p>
-                <div className="mt-4 rounded-2xl bg-slate-50 p-5 text-center">
-                  <p className="text-xl font-extrabold text-slate-900">
-                    Get Exclusive
-                  </p>
-                  <p className="mt-1 text-xl font-extrabold text-green-700">
-                    {content.headline || "Your offer headline"}
-                  </p>
-                  <p className="mx-auto mt-3 h-1 w-20 rounded-full bg-orange-400" />
-                  <p className="mt-3 text-sm text-slate-600">
-                    {content.description || "Your popup description"}
-                  </p>
-                  <span className="mt-4 inline-flex rounded-full bg-amber-50 px-4 py-2 text-sm font-extrabold text-green-700">
-                    {content.offerAmount || "Offer amount"}
-                  </span>
+                <div className="mt-4 grid min-h-[330px] grid-cols-[0.95fr_1.05fr] overflow-hidden rounded-2xl border border-slate-200 shadow-sm">
+                  <section className="relative min-h-[330px] overflow-hidden bg-gradient-to-b from-sky-100 via-sky-50 to-green-50">
+                    {content.leftPanel.backgroundImageUrl && (
+                      <Image
+                        src={content.leftPanel.backgroundImageUrl}
+                        alt=""
+                        fill
+                        sizes="(max-width: 1280px) 45vw, 18vw"
+                        className="object-cover opacity-75"
+                      />
+                    )}
+                    <div className="absolute inset-0 bg-gradient-to-b from-white/35 via-transparent to-green-100/60" />
+
+                    <div className="relative z-10 p-2.5">
+                      {content.leftPanel.logoUrl ? (
+                        <Image
+                          src={content.leftPanel.logoUrl}
+                          alt="Urban Cruise"
+                          width={140}
+                          height={42}
+                          className="h-7 w-20 object-contain object-left"
+                        />
+                      ) : (
+                        <p className="text-[9px] font-bold text-teal-700">
+                          UC <span className="text-amber-500">Urban Cruise</span>
+                        </p>
+                      )}
+                      <p className="mt-2 text-[9px] font-extrabold italic text-slate-800">
+                        {content.leftPanel.vehicleTitle}
+                      </p>
+                      <p className="mt-1 inline-block -rotate-2 rounded-md bg-gradient-to-r from-green-700 to-green-500 px-2 py-1 text-[11px] font-black italic text-white shadow">
+                        {content.leftPanel.offerLabel}
+                      </p>
+                      <p className="mt-1 text-[7px] font-bold italic text-slate-800">
+                        {content.leftPanel.tagline}
+                      </p>
+                      <span className="mt-1 inline-flex rounded-full bg-white/90 px-2 py-1 text-[8px] font-black text-green-700 shadow">
+                        {content.offerAmount}
+                      </span>
+                    </div>
+
+                    <div className="absolute bottom-8 right-1 z-10 h-[38%] w-[94%]">
+                      {content.leftPanel.vehicleImageUrl ? (
+                        <Image
+                          src={content.leftPanel.vehicleImageUrl}
+                          alt={content.leftPanel.vehicleTitle}
+                          fill
+                          sizes="(max-width: 1280px) 40vw, 17vw"
+                          className="object-contain object-bottom"
+                        />
+                      ) : (
+                        <div className="flex h-full items-end justify-center pb-2 text-[7px] text-slate-500">
+                          Vehicle image preview
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="absolute inset-x-1 bottom-1 z-20 grid grid-cols-4 gap-0.5 text-center text-[5px] font-semibold leading-tight text-slate-800">
+                      {content.leftPanel.benefits.map((benefit, index) => (
+                        <span
+                          className="rounded bg-white/60 px-0.5 py-1"
+                          key={`${index}-${benefit}`}
+                        >
+                          {benefit}
+                        </span>
+                      ))}
+                    </div>
+                  </section>
+
+                  <section className="relative flex min-w-0 flex-col items-center justify-center bg-white px-2 py-8 text-center">
+                    <span className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full border border-slate-200 text-[10px] font-bold text-slate-700 shadow-sm">
+                      ×
+                    </span>
+                    <p className="text-[11px] font-extrabold text-slate-900">
+                      Get Exclusive
+                    </p>
+                    <p className="mt-1 break-words text-[11px] font-extrabold leading-tight text-green-700">
+                      {content.headline || "Your offer headline"}
+                    </p>
+                    <div className="mx-auto mt-2 h-0.5 w-10 rounded-full bg-orange-400" />
+                    <p className="mt-2 break-words text-[7px] leading-relaxed text-slate-600">
+                      {content.description || "Your popup description"}
+                    </p>
+                    <span className="mt-2 inline-flex rounded-full bg-amber-50 px-2 py-1 text-[8px] font-extrabold text-green-700">
+                      {content.offerAmount || "Offer amount"}
+                    </span>
+                    <div className="mt-3 w-full space-y-1.5">
+                      <div className="rounded-full border border-slate-200 px-2 py-1.5 text-left text-[7px] text-slate-400">
+                        Your Name
+                      </div>
+                      <div className="rounded-full border border-slate-200 px-2 py-1.5 text-left text-[7px] text-slate-400">
+                        Phone Number
+                      </div>
+                      <div className="rounded-full bg-gradient-to-r from-green-500 to-green-700 px-2 py-2 text-[9px] font-bold text-white shadow">
+                        Get Offer
+                      </div>
+                    </div>
+                    <p className="mt-2 text-[6px] text-slate-500">
+                      Your information is safe with us.
+                    </p>
+                  </section>
                 </div>
-                <p className="mt-4 text-xs leading-relaxed text-slate-500">
+                <p className="mt-3 text-xs leading-relaxed text-slate-500">
+                  Preview updates as you edit. Images not uploaded yet use the
+                  website’s built-in artwork.
+                </p>
+                <p className="mt-2 text-xs leading-relaxed text-slate-500">
                   Offer content is selected using the visitor’s current city.
                   If this city has no published offer, the published Global
                   offer is displayed.
