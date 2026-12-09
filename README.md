@@ -77,8 +77,13 @@ editable blog heroes on an existing database. The latter copies any existing
 blog hero to each active city that does not already have one. New databases get
 the blog and city-specific hero tables from `database.sql`. Published posts
 appear on assigned city blog pages; the global `/blog` page continues to show
-all published posts. The Urban Cruise website uses its server-side
-`CMS_API_URL` and `CMS_API_KEY` to load them.
+all published posts. The **Manage Page Sections** editor stores Hero,
+OurTrustedPartner, and VehicleRentalServiceInIndia content together in each
+city's blog hero JSON record. The public `GET /api/public/blogs?city=<slug>`
+response returns these sections in its `hero.partners` and `hero.network`
+properties; a request without a city uses the `Global` city configuration.
+The Urban Cruise website uses its server-side `CMS_API_URL` and `CMS_API_KEY`
+to load them.
 
 ## Chatbot operations
 
@@ -147,8 +152,8 @@ authenticated CMS endpoint supports `GET /api/admin/website/about?city_id=<id>` 
 
 Careers page content is stored per CMS city, including the `Global` city for
 `/careers-at-urban-cruise`. The Careers card is available from the Website About Us
-admin page and contains `hero`, `whyJoin`, `perks`, `hiringProcess`, `partners`, and
-`network` sections. The **Sales Role Page**, **IT Role Page**, **Human Resources
+admin page and contains `hero`, `about`, `whyJoin`, `perks`, `hiringProcess`,
+`partners`, and `network` sections. The **Sales Role Page**, **IT Role Page**, **Human Resources
 Role Page**, **Digital Marketing Role Page**, **Operations Role Page**, and
 **Accounts & Finance Role Page** editors add city-specific role content under
 `salesPage`, `itPage`, `humanResourcesPage`, `digitalMarketingPage`,

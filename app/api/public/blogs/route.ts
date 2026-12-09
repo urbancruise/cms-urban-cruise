@@ -66,7 +66,7 @@ export async function GET(request: NextRequest) {
          AND LOWER(REPLACE(TRIM(city.name), ' ', '-')) = ?
          AND hero.status = 'published'
        LIMIT 1`,
-      [citySlug || ""]
+      [citySlug?.toLowerCase() || "global"]
     );
     const heroContent = heroRows[0]?.content;
 

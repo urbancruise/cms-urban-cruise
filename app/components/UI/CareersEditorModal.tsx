@@ -21,6 +21,7 @@ interface CareersRecord {
 
 const SECTIONS = [
   { key: "hero", label: "Hero" },
+  { key: "about", label: "About" },
   { key: "whyJoin", label: "WhyJoin" },
   { key: "perks", label: "Perks" },
   { key: "hiringProcess", label: "HiringProcess" },
@@ -36,6 +37,7 @@ const SECTIONS = [
 
 const EMPTY_CONTENT: CareersPageContent = {
   hero: {},
+  about: {},
   whyJoin: {},
   perks: {},
   hiringProcess: {},

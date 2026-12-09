@@ -24,6 +24,43 @@ interface ActiveCityRow extends RowDataPacket {
   name: string;
 }
 
+const TrustedPartnerContentSchema = z.object({
+  eyebrow: z.string().max(160).default(""),
+  title: z.string().max(255).default(""),
+  titleHighlight: z.string().max(255).default(""),
+  subtitle: z.string().max(255).default(""),
+  description: z.string().max(2000).default(""),
+  logos: z
+    .array(
+      z.object({
+        name: z.string().max(255).default(""),
+        logo: z.string().max(2000).default(""),
+        logoAlt: z.string().max(255).default(""),
+        logoPublicId: z.string().max(255).default(""),
+      })
+    )
+    .default([]),
+});
+
+const VehicleRentalServiceContentSchema = z.object({
+  eyebrow: z.string().max(160).default(""),
+  title: z.string().max(255).default(""),
+  titleHighlight: z.string().max(255).default(""),
+  subtitle: z.string().max(255).default(""),
+  description: z.string().max(2000).default(""),
+  cities: z
+    .array(
+      z.object({
+        name: z.string().max(255).default(""),
+        slug: z.string().max(255).default(""),
+        state: z.string().max(255).default(""),
+        image: z.string().max(2000).default(""),
+        imageAlt: z.string().max(255).default(""),
+      })
+    )
+    .default([]),
+});
+
 const BlogHeroSchema = z.object({
   cityId: z.number().int().positive(),
   content: z.object({
@@ -37,6 +74,8 @@ const BlogHeroSchema = z.object({
     vehiclesImage: z.string().max(2000).default(""),
     vehiclesImagePublicId: z.string().max(255).default(""),
     vehiclesImageAlt: z.string().max(255).default(""),
+    partners: TrustedPartnerContentSchema.optional(),
+    network: VehicleRentalServiceContentSchema.optional(),
   }),
   status: z.enum(["draft", "published"]),
 });

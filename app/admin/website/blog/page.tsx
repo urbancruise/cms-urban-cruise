@@ -15,6 +15,7 @@ import {
 import { api } from "@/lib/api";
 import { fetcher } from "@/lib/swr-config";
 import { FormEditor } from "@/app/components/UI/SectionEditors";
+import AboutUsSectionEditor from "@/app/components/UI/AboutUsSectionEditor";
 import ImageUpload from "@/app/components/UI/ImageUpload";
 import BlogRichTextEditor from "./BlogRichTextEditor";
 import {
@@ -63,6 +64,8 @@ interface BlogHeroContent {
   vehiclesImage?: string;
   vehiclesImagePublicId?: string;
   vehiclesImageAlt?: string;
+  partners?: Record<string, unknown>;
+  network?: Record<string, unknown>;
 }
 
 interface BlogHero {
@@ -88,6 +91,13 @@ interface BlogFormValues {
 }
 
 const BLOGS_PER_PAGE = 10;
+const DEFAULT_BLOG_HERO_CONTENT: BlogHeroContent = {
+  title: "Stories, tips &",
+  titleHighlight: "vehicle guides",
+  description: "Explore travel ideas and practical guides from Urban Cruise.",
+};
+
+type BlogPageSection = "hero" | "partners" | "network";
 
 function formatDate(value: string) {
   const date = new Date(value);
@@ -122,6 +132,8 @@ export default function WebsiteBlogPage() {
   const [heroEditorOpen, setHeroEditorOpen] = useState(false);
   const [heroCityId, setHeroCityId] = useState<number | null>(null);
   const [heroContent, setHeroContent] = useState<BlogHeroContent>({});
+  const [activeHeroSection, setActiveHeroSection] =
+    useState<BlogPageSection>("hero");
   const [heroStatus, setHeroStatus] = useState<"draft" | "published">("draft");
   const [savingHero, setSavingHero] = useState(false);
   const [heroError, setHeroError] = useState("");
@@ -221,15 +233,16 @@ export default function WebsiteBlogPage() {
     const cityId = cities[0]?.id ?? null;
     const hero = heroData?.heroes.find((item) => item.city_id === cityId);
     setHeroCityId(cityId);
-    setHeroContent(hero?.content ?? {});
+    setHeroContent(hero?.content ?? DEFAULT_BLOG_HERO_CONTENT);
     setHeroStatus(hero?.status ?? "draft");
+    setActiveHeroSection("hero");
     setHeroEditorOpen(true);
   };
 
   const selectHeroCity = (cityId: number) => {
     const hero = heroData?.heroes.find((item) => item.city_id === cityId);
     setHeroCityId(cityId);
-    setHeroContent(hero?.content ?? {});
+    setHeroContent(hero?.content ?? DEFAULT_BLOG_HERO_CONTENT);
     setHeroStatus(hero?.status ?? "draft");
     setHeroError("");
   };
@@ -319,8 +332,8 @@ export default function WebsiteBlogPage() {
               : heroLoadError
                 ? "Hero Unavailable"
                 : cities.length === 0
-                  ? "No Active Cities"
-                  : "Manage Hero"}
+                      ? "No Active Cities"
+                      : "Manage Page Sections"}
           </button>
           <button
             type="button"
@@ -631,10 +644,10 @@ export default function WebsiteBlogPage() {
             <div className="flex items-start justify-between gap-4 border-b border-slate-200 p-5">
               <div>
                 <h2 id="blog-hero-title" className="text-xl font-bold text-slate-900">
-                  {blogHero ? "Edit Blog Hero" : "Add Blog Hero"}
+                  Manage Blog Page Sections
                 </h2>
                 <p className="mt-1 text-sm text-slate-500">
-                  Configure the hero section shown on the website blog page.
+                  Configure the hero, trusted partners, and vehicle rental network for a city blog page.
                 </p>
               </div>
               <button
@@ -653,11 +666,44 @@ export default function WebsiteBlogPage() {
                   {heroError}
                 </div>
               )}
-              <FormEditor
-                sectionKey="hero"
-                value={heroContent}
-                onChange={setHeroContent}
-              />
+              <label className="block space-y-1.5">
+                <span className="text-sm font-medium text-slate-700">Section</span>
+                <select
+                  value={activeHeroSection}
+                  onChange={(event) =>
+                    setActiveHeroSection(event.target.value as BlogPageSection)
+                  }
+                  className={inputCls}
+                >
+                  <option value="hero">Hero</option>
+                  <option value="partners">OurTrustedPartner</option>
+                  <option value="network">VehicleRentalServiceInIndia</option>
+                </select>
+              </label>
+              {activeHeroSection === "hero" ? (
+                <FormEditor
+                  sectionKey="hero"
+                  value={heroContent}
+                  onChange={setHeroContent}
+                />
+              ) : (
+                <AboutUsSectionEditor
+                  sectionKey={activeHeroSection}
+                  value={
+                    heroContent[activeHeroSection] &&
+                    typeof heroContent[activeHeroSection] === "object" &&
+                    !Array.isArray(heroContent[activeHeroSection])
+                      ? heroContent[activeHeroSection]
+                      : {}
+                  }
+                  onChange={(sectionContent) =>
+                    setHeroContent((current) => ({
+                      ...current,
+                      [activeHeroSection]: sectionContent,
+                    }))
+                  }
+                />
+              )}
               <label className="block space-y-1.5">
                 <span className="text-sm font-medium text-slate-700">City</span>
                 <select
@@ -677,7 +723,7 @@ export default function WebsiteBlogPage() {
                 </select>
                 {blogHero && (
                   <span className="text-xs text-slate-500">
-                    A hero is already configured for this city.
+                    Blog page sections are already configured for this city.
                   </span>
                 )}
               </label>
@@ -710,7 +756,7 @@ export default function WebsiteBlogPage() {
                 className="flex items-center gap-2 rounded-lg bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-50"
               >
                 <MdOutlineSave className="h-4 w-4" />
-                {savingHero ? "Saving..." : "Save Hero"}
+                {savingHero ? "Saving..." : "Save Sections"}
               </button>
             </div>
           </form>
