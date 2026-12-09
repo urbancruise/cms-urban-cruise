@@ -193,6 +193,11 @@ const PERMISSION_TREE: PermissionGroup[] = [
         permKey: "urbancruise.faqs.view",
       },
       {
+        key: "urbancruise.offerpopup.view",
+        label: "Offer Popup",
+        permKey: "urbancruise.offerpopup.view",
+      },
+      {
         key: "urbancruise.vehicles.view",
         label: "Website Vehicles",
         icon: MdOutlineDirectionsCar,

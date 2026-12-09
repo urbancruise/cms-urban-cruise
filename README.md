@@ -148,6 +148,25 @@ server-side using `CMS_API_URL` and `CMS_API_KEY`; keep the API key out of brows
 authenticated CMS endpoint supports `GET /api/admin/website/about?city_id=<id>` and
 `PUT /api/admin/website/about` with `{ "cityId": <id>, "content": {}, "status": "published" }`.
 
+## Offer Popup API
+
+For an existing database, run
+[`migrations/20261209_create_website_offer_popups.sql`](./migrations/20261209_create_website_offer_popups.sql).
+Offers are edited per city under **Urban Cruise Website → Offer Popup**. The assigned role needs
+the `urbancruise.offerpopup.view` permission. Publish an offer for it to appear on the website;
+when a city has no published offer, its published **Global** offer is used.
+
+The public endpoint is `GET /api/public/offer-popup?city=delhi` and requires the website's
+server-side CMS API key in the `x-api-key` header. The authenticated CMS endpoints are
+`GET /api/admin/website/offer-popup?city_id=<id>` and
+`PUT /api/admin/website/offer-popup` with `{ "cityId": <id>, "content": { "headline": "...",
+"offerAmount": "...", "description": "...", "leftPanel": { "logoUrl": "...",
+"backgroundImageUrl": "...", "vehicleImageUrl": "...", "vehicleTitle": "...",
+"offerLabel": "...", "tagline": "...", "benefits": ["...", "...", "...", "..."] } },
+"status": "published" }`. The left-panel images and text are editable per city. If an image is
+unset, the website uses its built-in artwork. The website proxies the public CMS request
+server-side so the CMS API key is not exposed to browsers.
+
 ## Careers page API
 
 Careers page content is stored per CMS city, including the `Global` city for
