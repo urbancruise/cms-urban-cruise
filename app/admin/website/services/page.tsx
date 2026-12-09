@@ -173,7 +173,6 @@ const EMPTY_CITIES: City[] = [];
 const EMPTY_SERVICES: ServiceRow[] = [];
 
 const JIM_CORBETT_SECTIONS = [
-  { key: "ourservices", label: "Our Services" },
   { key: "hero", label: "Hero" },
   { key: "about", label: "About" },
   { key: "howitworks", label: "How It Works" },
@@ -316,7 +315,7 @@ const DEFAULT_CONTENT: OurServicesContent = {
       title: "Car & SUVs",
       vehicleSlug: "car-suvs",
       description: "Private cars and SUVs for comfortable journeys to Jim Corbett.",
-      image: "/images/vehicleforeverygroupsize/7.jpeg",
+      image: "",
       imagePublicId: "",
       imageAlt: "Car and SUV rental for a Jim Corbett trip",
     },
@@ -324,7 +323,7 @@ const DEFAULT_CONTENT: OurServicesContent = {
       title: "Tempo Traveller",
       vehicleSlug: "tempo-traveller",
       description: "Roomy, comfortable travel for families and small groups.",
-      image: "/images/vehicleforeverygroupsize/8.jpeg",
+      image: "",
       imagePublicId: "",
       imageAlt: "Tempo Traveller for group travel to Jim Corbett",
     },
@@ -332,7 +331,7 @@ const DEFAULT_CONTENT: OurServicesContent = {
       title: "Luxury Bus",
       vehicleSlug: "luxury-bus",
       description: "Spacious bus travel for larger groups visiting Jim Corbett.",
-      image: "/images/vehicleforeverygroupsize/9.jpeg",
+      image: "",
       imagePublicId: "",
       imageAlt: "Luxury bus for group travel to Jim Corbett",
     },
@@ -475,6 +474,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function readText(value: unknown, fallback = ""): string {
   return typeof value === "string" ? value : fallback;
+}
+
+function readHeroImage(sections: unknown): string {
+  if (!isRecord(sections)) return "";
+  const hero = sections.hero;
+  if (!isRecord(hero)) return "";
+  return readText(hero.imageUrl) || readText(hero.backgroundImage);
 }
 
 function normalizeContent(
@@ -709,8 +715,7 @@ export default function WebsiteServicesPage() {
       content: jimCorbettContent,
       image:
         jimCorbettContent.cards[0]?.image ||
-        JIM_CORBETT_SERVICE.defaultContent.cards[0]?.image ||
-        "",
+        readHeroImage(jimCorbettDetailData?.vehicle.sections),
     },
     {
       definition: VACATIONS_SERVICE,
@@ -724,9 +729,7 @@ export default function WebsiteServicesPage() {
       content: vacationsContent,
       image:
         vacationsContent.cards[0]?.image ||
-        (isRecord(vacationsDetailData?.vehicle.sections?.hero)
-          ? readText(vacationsDetailData?.vehicle.sections?.hero.backgroundImage)
-          : ""),
+        readHeroImage(vacationsDetailData?.vehicle.sections),
     },
     {
       definition: DO_DHAM_SERVICE,
@@ -740,9 +743,7 @@ export default function WebsiteServicesPage() {
       content: doDhamContent,
       image:
         doDhamContent.cards[0]?.image ||
-        (isRecord(doDhamDetailData?.vehicle.sections?.hero)
-          ? readText(doDhamDetailData?.vehicle.sections?.hero.backgroundImage)
-          : ""),
+        readHeroImage(doDhamDetailData?.vehicle.sections),
     },
     {
       definition: CHAR_DHAM_SERVICE,
@@ -756,9 +757,7 @@ export default function WebsiteServicesPage() {
       content: charDhamContent,
       image:
         charDhamContent.cards[0]?.image ||
-        (isRecord(charDhamDetailData?.vehicle.sections?.hero)
-          ? readText(charDhamDetailData?.vehicle.sections?.hero.backgroundImage)
-          : ""),
+        readHeroImage(charDhamDetailData?.vehicle.sections),
     },
     {
       definition: PILGRIMAGE_SERVICE,
@@ -772,11 +771,7 @@ export default function WebsiteServicesPage() {
       content: pilgrimageContent,
       image:
         pilgrimageContent.cards[0]?.image ||
-        (isRecord(pilgrimageDetailData?.vehicle.sections?.hero)
-          ? readText(
-              pilgrimageDetailData?.vehicle.sections?.hero.backgroundImage,
-            )
-          : ""),
+        readHeroImage(pilgrimageDetailData?.vehicle.sections),
     },
     {
       definition: WEDDING_SERVICE,
@@ -790,9 +785,7 @@ export default function WebsiteServicesPage() {
       content: weddingContent,
       image:
         weddingContent.cards[0]?.image ||
-        (isRecord(weddingDetailData?.vehicle.sections?.hero)
-          ? readText(weddingDetailData?.vehicle.sections?.hero.backgroundImage)
-          : ""),
+        readHeroImage(weddingDetailData?.vehicle.sections),
     },
     {
       definition: CORPORATE_SERVICE,
@@ -806,11 +799,7 @@ export default function WebsiteServicesPage() {
       content: corporateContent,
       image:
         corporateContent.cards[0]?.image ||
-        (isRecord(corporateDetailData?.vehicle.sections?.hero)
-          ? readText(
-              corporateDetailData?.vehicle.sections?.hero.backgroundImage,
-            )
-          : ""),
+        readHeroImage(corporateDetailData?.vehicle.sections),
     },
     {
       definition: LOCAL_TRAVEL_SERVICE,
@@ -824,11 +813,7 @@ export default function WebsiteServicesPage() {
       content: localTravelContent,
       image:
         localTravelContent.cards[0]?.image ||
-        (isRecord(localTravelDetailData?.vehicle.sections?.hero)
-          ? readText(
-              localTravelDetailData?.vehicle.sections?.hero.backgroundImage,
-            )
-          : ""),
+        readHeroImage(localTravelDetailData?.vehicle.sections),
     },
   ];
   const selectedEntry =
@@ -868,6 +853,14 @@ export default function WebsiteServicesPage() {
     setSaving(true);
     setError("");
     try {
+      const sections = {
+        ...(storedService?.sections ?? {}),
+        ...draftSections,
+      };
+      if (service.slug === JIM_CORBETT_SERVICE.slug) {
+        delete sections.ourservices;
+      }
+
       await api("/api/admin/site-content/vehicles", {
         method: "PUT",
         body: {
@@ -877,10 +870,7 @@ export default function WebsiteServicesPage() {
             ...(storedService?.meta ?? {}),
             title: service.title,
           },
-          sections: {
-            ...(storedService?.sections ?? {}),
-            ...draftSections,
-          },
+          sections,
           status: draftStatus,
           sortOrder: row?.sort_order ?? 0,
         },
@@ -1035,6 +1025,9 @@ export default function WebsiteServicesPage() {
                     src={entry.image}
                     alt={entry.content.title || entry.definition.title}
                     className="h-full w-full object-cover"
+                    onError={(event) => {
+                      event.currentTarget.style.display = "none";
+                    }}
                   />
                 ) : (
                   <MdOutlineArticle className="h-12 w-12 text-slate-300" />
