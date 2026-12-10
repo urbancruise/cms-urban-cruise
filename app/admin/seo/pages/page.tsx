@@ -37,6 +37,30 @@ const PAGE_TYPE_GROUPS = [
     options: [{ value: "home", label: "Home" }],
   },
   {
+    group: "Website Pages",
+    options: [
+      { value: "about", label: "About Us" },
+      { value: "testimonials", label: "Testimonials" },
+      { value: "partner", label: "Partner Program" },
+      { value: "contact", label: "Contact Us" },
+      { value: "careers", label: "Careers" },
+      { value: "faqs", label: "FAQs" },
+    ],
+  },
+  {
+    group: "Our Services",
+    options: [
+      { value: "service:jim-corbett", label: "Jim Corbett" },
+      { value: "service:do-dham", label: "Do Dham Yatra" },
+      { value: "service:char-dham", label: "Char Dham Yatra" },
+      { value: "service:pilgrimage", label: "Pilgrimage Travel" },
+      { value: "service:wedding", label: "Wedding Travel" },
+      { value: "service:corporate", label: "Corporate Travel" },
+      { value: "service:vacations", label: "Vacations" },
+      { value: "service:local-travel", label: "Local Travel" },
+    ],
+  },
+  {
     group: "Vehicles — Car & SUVs",
     options: [
       { value: "vehicle:car-suvs", label: "Car & SUVs" },
@@ -95,6 +119,115 @@ const PAGE_TYPE_GROUPS = [
 
 const ALL_PAGE_TYPE_OPTIONS = PAGE_TYPE_GROUPS.flatMap((g) => g.options);
 const BLOG_INDEX_OPTION = "blog-index";
+const WEBSITE_PAGE_PATHS: Record<
+  string,
+  { global: string; city: string | ((citySlug: string) => string) }
+> = {
+  about: {
+    global: "/about-urban-cruise",
+    city: "about-us",
+  },
+  testimonials: {
+    global: "/testimonials",
+    city: "testimonials",
+  },
+  partner: {
+    global: "/partner-program",
+    city: (citySlug) =>
+      citySlug === "mumbai" ? "partner-program" : "partner",
+  },
+  contact: {
+    global: "/contact-urban-cruise",
+    city: "contact-us",
+  },
+  careers: {
+    global: "/careers-at-urban-cruise",
+    city: "careers-at-urban-cruise",
+  },
+  faqs: {
+    global: "/faqs",
+    city: "faqs",
+  },
+};
+const SERVICE_PAGE_PATHS: Record<
+  string,
+  { global: string; city: Record<string, string> }
+> = {
+  "jim-corbett": {
+    global: "/jim-corbett",
+    city: {
+      delhi: "delhi-to-jim-corbett-vehicle-rental",
+      gurugram: "gurugram-to-jim-corbett-vehicle-rental",
+      mumbai: "mumbai-to-jim-corbett-vehicle-rental",
+      pune: "pune-to-jim-corbett-vehicle-rental",
+    },
+  },
+  "do-dham": {
+    global: "/do-dham-yatra-package",
+    city: {
+      delhi: "do-dham-yatra-package",
+      gurugram: "do-dham-yatra-package",
+      mumbai: "do-dham-yatra-package",
+      pune: "do-dham-yatra-package",
+    },
+  },
+  "char-dham": {
+    global: "/char-dham-yatra-package",
+    city: {
+      delhi: "char-dham-yatra-package",
+      gurugram: "char-dham-yatra-package",
+      mumbai: "char-dham-yatra-package",
+      pune: "char-dham-yatra-package",
+    },
+  },
+  pilgrimage: {
+    global: "/pilgrimage-vehicle-rental",
+    city: {
+      delhi: "pilgrimage-vehicle-rental",
+      gurugram: "pilgrimage-vehicle-rental",
+      mumbai:
+        "pilgrimage-tours-in-mumbai-pilgrimage-bus-rental-in-mumbai",
+      pune: "pilgrimage-vehicle-rental",
+    },
+  },
+  wedding: {
+    global: "/wedding",
+    city: {
+      delhi: "wedding-cars-and-bus-rental-delhi",
+      gurugram: "wedding-cars-and-bus-rental-gurugram",
+      mumbai: "wedding-car-rental-in-mumbai-wedding-bus-rental-in-mumbai",
+      pune: "wedding-cars-and-bus-rental-pune",
+    },
+  },
+  corporate: {
+    global: "/corporate-travel-rental-service",
+    city: {
+      delhi: "corporate-travel-rental-service",
+      gurugram: "corporate-travel-rental-service",
+      mumbai: "corporate-bus-service-in-mumbai-corporate-travel-in-mumbai",
+      pune: "corporate-travel-rental-service",
+    },
+  },
+  vacations: {
+    global: "/vacations",
+    city: {
+      delhi: "vacation-bus-and-car-rentals-in-delhi",
+      gurugram: "vacation-bus-and-car-rentals-in-gurugram",
+      mumbai: "vacation-bus-rentals-in-mumbai-holiday-tours-in-mumbai",
+      pune: "vacation-bus-and-car-rentals-in-pune",
+    },
+  },
+  "local-travel": {
+    global: "/bus-and-car-rental-for-local-travel",
+    city: {
+      delhi: "bus-and-car-rental-for-local-travel",
+      gurugram: "bus-and-car-rental-for-local-travel",
+      mumbai:
+        "bus-rental-for-local-travel-sightseeing-in-mumbai-mumbai-darshan-airport-transfer",
+      pune: "bus-and-car-rental-for-local-travel",
+    },
+  },
+};
 
 function getPageTypeLabel(value: string): string {
   const found = ALL_PAGE_TYPE_OPTIONS.find((o) => o.value === value);
@@ -104,6 +237,10 @@ function getPageTypeLabel(value: string): string {
 
 function isVehiclePageType(value: string): boolean {
   return value.startsWith("vehicle:");
+}
+
+function isServicePageType(value: string): boolean {
+  return value.startsWith("service:");
 }
 
 const OG_TYPE_OPTIONS = [
@@ -233,6 +370,7 @@ export default function SeoPagesPage() {
   const [typeFilter, setTypeFilter] = useState<string>("");
   const [typeFilterOpen, setTypeFilterOpen] = useState(false);
   const [vehicleFilterOpen, setVehicleFilterOpen] = useState(false);
+  const [serviceFilterOpen, setServiceFilterOpen] = useState(false);
   const [expandedFilterVehicleGroup, setExpandedFilterVehicleGroup] =
     useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
@@ -275,6 +413,7 @@ export default function SeoPagesPage() {
     setTypeFilter(value);
     setTypeFilterOpen(false);
     setVehicleFilterOpen(false);
+    setServiceFilterOpen(false);
     setExpandedFilterVehicleGroup(null);
   };
 
@@ -572,6 +711,58 @@ export default function SeoPagesPage() {
                       </div>
                     );
                   })}
+                </div>
+              )}
+              {PAGE_TYPE_GROUPS.find(
+                (group) => group.group === "Website Pages"
+              )?.options.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => selectTypeFilter(option.value)}
+                  className={`w-full px-3 py-2.5 text-left text-sm hover:bg-slate-50 ${
+                    typeFilter === option.value
+                      ? "font-medium text-teal-700"
+                      : "text-slate-700"
+                  }`}
+                >
+                  {option.label}
+                </button>
+              ))}
+              <button
+                type="button"
+                role="menuitem"
+                aria-expanded={serviceFilterOpen}
+                onClick={() => setServiceFilterOpen((open) => !open)}
+                className="flex w-full items-center justify-between px-3 py-2.5 text-left text-sm text-slate-700 hover:bg-slate-50"
+              >
+                <span>Our Services</span>
+                <MdOutlineKeyboardArrowRight
+                  className={`h-5 w-5 text-slate-500 transition-transform ${
+                    serviceFilterOpen ? "rotate-90" : ""
+                  }`}
+                />
+              </button>
+              {serviceFilterOpen && (
+                <div className="border-y border-slate-100 bg-slate-50/70 py-1">
+                  {PAGE_TYPE_GROUPS.find(
+                    (group) => group.group === "Our Services"
+                  )?.options.map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      role="menuitem"
+                      onClick={() => selectTypeFilter(option.value)}
+                      className={`w-full px-7 py-2 text-left text-sm hover:bg-teal-50 ${
+                        typeFilter === option.value
+                          ? "font-medium text-teal-700"
+                          : "text-slate-600"
+                      }`}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
                 </div>
               )}
               <button
@@ -926,6 +1117,8 @@ function SeoPageModal({
   const [activeTab, setActiveTab] = useState<TabId>("details");
   const [pageTypeOpen, setPageTypeOpen] = useState(false);
   const [vehiclesOpen, setVehiclesOpen] = useState(false);
+  const [websitePagesOpen, setWebsitePagesOpen] = useState(false);
+  const [servicesOpen, setServicesOpen] = useState(false);
   const [expandedVehicleGroup, setExpandedVehicleGroup] = useState<string | null>(
     null
   );
@@ -977,9 +1170,45 @@ function SeoPageModal({
   const getAutoPathFields = (cityId: string, pageType: string) => {
     if (isEdit) return {};
     const city = cities.find((item) => String(item.id) === cityId);
+    const citySlug = city ? slugify(city.name) : "";
+    const websitePage = WEBSITE_PAGE_PATHS[pageType];
+    if (websitePage) {
+      if (!city || citySlug === "global") {
+        return {
+          page_path: websitePage.global,
+          slug: websitePage.global.replace(/^\/+/, ""),
+        };
+      }
+
+      const cityPath =
+        typeof websitePage.city === "function"
+          ? websitePage.city(citySlug)
+          : websitePage.city;
+      return {
+        page_path: `/${citySlug}/${cityPath}`,
+        slug: cityPath,
+      };
+    }
+    if (isServicePageType(pageType)) {
+      const serviceSlug = pageType.replace("service:", "");
+      const servicePage = SERVICE_PAGE_PATHS[serviceSlug];
+      if (!servicePage) return {};
+      if (!city || citySlug === "global") {
+        return {
+          page_path: servicePage.global,
+          slug: servicePage.global.replace(/^\/+/, ""),
+        };
+      }
+
+      const cityPath = servicePage.city[citySlug];
+      if (!cityPath) return {};
+      return {
+        page_path: `/${citySlug}/${cityPath}`,
+        slug: cityPath,
+      };
+    }
     if (!city) return {};
 
-    const citySlug = slugify(city.name);
     if (isVehiclePageType(pageType)) {
       const vehicleSlug = pageType.replace("vehicle:", "");
       return {
@@ -1060,6 +1289,8 @@ function SeoPageModal({
     if (value === "blog") setSelectedBlogId("");
     setPageTypeOpen(false);
     setVehiclesOpen(false);
+    setWebsitePagesOpen(false);
+    setServicesOpen(false);
     setExpandedVehicleGroup(null);
   };
 
@@ -1356,6 +1587,92 @@ function SeoPageModal({
                                 </div>
                               );
                             })}
+                          </div>
+                        )}
+                        <button
+                          type="button"
+                          role="menuitem"
+                          aria-expanded={websitePagesOpen}
+                          onClick={() =>
+                            setWebsitePagesOpen((open) => !open)
+                          }
+                          className="flex w-full items-center justify-between px-3 py-2.5 text-left text-sm text-slate-700 hover:bg-slate-50"
+                        >
+                          <span>About Us</span>
+                          <MdOutlineKeyboardArrowRight
+                            className={`h-5 w-5 text-slate-500 transition-transform ${
+                              websitePagesOpen ? "rotate-90" : ""
+                            }`}
+                          />
+                        </button>
+                        {websitePagesOpen && (
+                          <div className="border-y border-slate-100 bg-slate-50/70 py-1">
+                            {PAGE_TYPE_GROUPS.find(
+                              (group) => group.group === "Website Pages"
+                            )?.options.filter(
+                              (option) => option.value !== "faqs"
+                            ).map((option) => (
+                              <button
+                                key={option.value}
+                                type="button"
+                                role="menuitem"
+                                onClick={() => selectPageType(option.value)}
+                                className={`w-full px-7 py-2 text-left text-sm hover:bg-teal-50 ${
+                                  formData.page_type === option.value
+                                    ? "font-medium text-teal-700"
+                                    : "text-slate-600"
+                                }`}
+                              >
+                                {option.label}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => selectPageType("faqs")}
+                          className={`w-full px-3 py-2.5 text-left text-sm hover:bg-slate-50 ${
+                            formData.page_type === "faqs"
+                              ? "font-medium text-teal-700"
+                              : "text-slate-700"
+                          }`}
+                        >
+                          FAQs
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          aria-expanded={servicesOpen}
+                          onClick={() => setServicesOpen((open) => !open)}
+                          className="flex w-full items-center justify-between px-3 py-2.5 text-left text-sm text-slate-700 hover:bg-slate-50"
+                        >
+                          <span>Our Services</span>
+                          <MdOutlineKeyboardArrowRight
+                            className={`h-5 w-5 text-slate-500 transition-transform ${
+                              servicesOpen ? "rotate-90" : ""
+                            }`}
+                          />
+                        </button>
+                        {servicesOpen && (
+                          <div className="border-y border-slate-100 bg-slate-50/70 py-1">
+                            {PAGE_TYPE_GROUPS.find(
+                              (group) => group.group === "Our Services"
+                            )?.options.map((option) => (
+                              <button
+                                key={option.value}
+                                type="button"
+                                role="menuitem"
+                                onClick={() => selectPageType(option.value)}
+                                className={`w-full px-7 py-2 text-left text-sm hover:bg-teal-50 ${
+                                  formData.page_type === option.value
+                                    ? "font-medium text-teal-700"
+                                    : "text-slate-600"
+                                }`}
+                              >
+                                {option.label}
+                              </button>
+                            ))}
                           </div>
                         )}
                         <button
