@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { RowDataPacket } from "mysql2/promise";
 import pool from "@/lib/db";
-import { requireSeoAccess } from "@/lib/auth-guard";
+import { requirePermission } from "@/lib/auth-guard";
 import { respondError } from "@/lib/api-error";
 import { rateLimit } from "@/lib/rate-limit";
 import {
@@ -21,7 +21,7 @@ export async function GET(request: NextRequest) {
     const rl = rateLimit(request, { windowMs: 60_000, max: 30 });
     if (!rl.ok) return rl.response;
 
-    await requireSeoAccess(request);
+    await requirePermission(request, ["seo.gsc.view"]);
     const [settingsRows] = await pool.query<SettingRow[]>(
       `SELECT setting_key, setting_value
        FROM seo_settings

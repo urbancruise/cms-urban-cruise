@@ -23,7 +23,7 @@ export async function PUT(
   try {
     const rl = rateLimit(request, { windowMs: 60_000, max: 30 });
     if (!rl.ok) return rl.response!;
-    const actor = await requirePermission(request, ["chatbot.manage"]);
+    const actor = await requirePermission(request, ["chatbot.chat.view"]);
     const faqId = getChatbotId((await params).id);
     if (!faqId) return NextResponse.json({ error: "Invalid FAQ ID." }, { status: 400 });
 
@@ -125,7 +125,7 @@ export async function DELETE(
   try {
     const rl = rateLimit(request, { windowMs: 60_000, max: 30 });
     if (!rl.ok) return rl.response!;
-    const actor = await requirePermission(request, ["chatbot.manage"]);
+    const actor = await requirePermission(request, ["chatbot.chat.view"]);
     const faqId = getChatbotId((await params).id);
     if (!faqId) return NextResponse.json({ error: "Invalid FAQ ID." }, { status: 400 });
     const locationScope = await getChatbotLocationScope(actor);

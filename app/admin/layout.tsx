@@ -6,7 +6,6 @@ import Sidebar from "@/app/components/Layout/Sidebar";
 import Header from "@/app/components/Layout/Header";
 import { AuthProvider, useAuth } from "@/app/context/AuthContext";
 import {
-  DashboardSkeleton,
   AnalyticsSkeleton,
   TableSkeleton,
   CardGridSkeleton,
@@ -27,7 +26,7 @@ function RouteSkeleton() {
   if (pathname.includes("/activity")) return <ActivitySkeleton rows={6} />;
   if (pathname.includes("/profile")) return <ProfileSkeleton />;
 
-  return <DashboardSkeleton />;
+  return <TableSkeleton rows={6} columns={4} />;
 }
 
 // ============================================================

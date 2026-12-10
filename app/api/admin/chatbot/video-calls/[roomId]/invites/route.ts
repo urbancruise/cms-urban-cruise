@@ -23,7 +23,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
   try {
     const rl = rateLimit(request, { windowMs: 60_000, max: 20 });
     if (!rl.ok) return rl.response!;
-    const actor = await requirePermission(request, ["chatbot.manage"]);
+    const actor = await requirePermission(request, ["chatbot.video.view"]);
     const locationScope = await getChatbotLocationScope(actor);
     const parsed = inviteSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) throw HttpError.badRequest("Invalid video-call invite request.");

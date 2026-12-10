@@ -22,7 +22,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
   try {
     const rl = rateLimit(request, { windowMs: 60_000, max: 30 });
     if (!rl.ok) return rl.response!;
-    const actor = await requirePermission(request, ["chatbot.manage"]);
+    const actor = await requirePermission(request, ["chatbot.video.view"]);
     const locationScope = await getChatbotLocationScope(actor);
     const { roomId: rawRoomId } = await params;
     const parsedRoomId = roomIdSchema.safeParse(rawRoomId);

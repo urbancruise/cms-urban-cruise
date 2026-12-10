@@ -3,7 +3,6 @@ import { NextRequest, NextResponse } from "next/server";
 import type { RowDataPacket } from "mysql2/promise";
 import jwt from "jsonwebtoken";
 import pool from "@/lib/db";
-import { cachedJson } from "@/lib/api-cache";
 import { rateLimit } from "@/lib/rate-limit";
 
 interface MonthlyCountRow extends RowDataPacket {
@@ -77,6 +76,9 @@ export async function GET(request: NextRequest) {
       [[citiesKpi]],
       [[thisMonthUsers]],
       [[lastMonthUsers]],
+      [[todayUsers]],
+      [[todayRoles]],
+      [[todayCities]],
     ] = await Promise.all([
       pool.query<MonthlyCountRow[]>(
         `SELECT DATE_FORMAT(created_at, '%Y-%m') as month, COUNT(*) as count
@@ -121,6 +123,15 @@ export async function GET(request: NextRequest) {
          WHERE created_at >= DATE_FORMAT(NOW() - INTERVAL 1 MONTH, '%Y-%m-01')
            AND created_at < DATE_FORMAT(NOW(), '%Y-%m-01')`
       ),
+      pool.query<CountRow[]>(
+        "SELECT COUNT(*) as count FROM users WHERE created_at >= CURDATE()"
+      ),
+      pool.query<CountRow[]>(
+        "SELECT COUNT(*) as count FROM roles WHERE created_at >= CURDATE()"
+      ),
+      pool.query<CountRow[]>(
+        "SELECT COUNT(*) as count FROM cities WHERE created_at >= CURDATE()"
+      ),
     ]);
 
     const monthlyUsers = buildMonthScaffold(12, monthlyUsersRows);
@@ -138,7 +149,12 @@ export async function GET(request: NextRequest) {
             ((currentCount - previousCount) / previousCount) * 100
           );
 
-    return cachedJson(
+    const addedToday =
+      Number(todayUsers.count) +
+      Number(todayRoles.count) +
+      Number(todayCities.count);
+
+    return NextResponse.json(
       {
         kpis: {
           totalUsers: Number(usersKpi.total) || 0,
@@ -148,14 +164,23 @@ export async function GET(request: NextRequest) {
           totalCities: Number(citiesKpi.total) || 0,
           activeCities: Number(citiesKpi.active) || 0,
           growthRate: growth,
+          addedToday,
+          addedUsersToday: Number(todayUsers.count) || 0,
+          addedRolesToday: Number(todayRoles.count) || 0,
+          addedCitiesToday: Number(todayCities.count) || 0,
         },
         monthlyUsers,
         monthlyRoles,
         monthlyCities,
         roleDist,
         cityDist,
+        updatedAt: new Date().toISOString(),
       },
-      { ttl: 60, swr: 240 }
+      {
+        headers: {
+          "Cache-Control": "no-store, max-age=0",
+        },
+      }
     );
   } catch (err: unknown) {
     const httpError = getHttpErrorDetails(err);

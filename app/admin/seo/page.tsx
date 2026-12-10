@@ -23,7 +23,7 @@ import {
   MdOutlineMap,
   MdOutlineSpeed,
 } from "react-icons/md";
-import { DashboardSkeleton } from "@/app/components/UI/PageSkeletons";
+import { KpiSkeleton } from "@/app/components/UI/PageSkeletons";
 
 interface SeoStats {
   totalPages: number;
@@ -62,7 +62,7 @@ export default function SeoDashboardPage() {
     refreshInterval: 60000,
   });
 
-  if (isLoading && !data) return <DashboardSkeleton />;
+  if (isLoading && !data) return <KpiSkeleton />;
 
   const stats = data?.stats;
   const score = data?.healthScore ?? 0;

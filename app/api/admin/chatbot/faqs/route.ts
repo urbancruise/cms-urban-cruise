@@ -40,7 +40,7 @@ export async function GET(request: NextRequest) {
   try {
     const rl = rateLimit(request, { windowMs: 60_000, max: 120 });
     if (!rl.ok) return rl.response!;
-    const actor = await requirePermission(request, ["chatbot.manage"]);
+    const actor = await requirePermission(request, ["chatbot.chat.view"]);
     const locationScope = await getChatbotLocationScope(actor);
 
     const { searchParams } = new URL(request.url);
@@ -135,7 +135,7 @@ export async function POST(request: NextRequest) {
   try {
     const rl = rateLimit(request, { windowMs: 60_000, max: 30 });
     if (!rl.ok) return rl.response!;
-    const actor = await requirePermission(request, ["chatbot.manage"]);
+    const actor = await requirePermission(request, ["chatbot.chat.view"]);
 
     let body: unknown;
     try {

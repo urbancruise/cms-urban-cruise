@@ -3,9 +3,9 @@
 import { Skeleton, SkeletonAvatar } from "./Skeleton";
 
 // ============================================================
-// Dashboard Skeleton — KPI cards + recent activity
+// KPI Skeleton — dashboard-style summary cards and activity
 // ============================================================
-export function DashboardSkeleton() {
+export function KpiSkeleton() {
   return (
     <div className="p-8">
       {/* Header */}

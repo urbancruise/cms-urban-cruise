@@ -31,7 +31,7 @@ export async function GET(request: NextRequest) {
   try {
     const rl = rateLimit(request, { windowMs: 60_000, max: 120 });
     if (!rl.ok) return rl.response!;
-    await requirePermission(request, ["chatbot.manage"]);
+    await requirePermission(request, ["chatbot.chat.view"]);
 
     const [[hours], [settings]] = await Promise.all([
       pool.query<BusinessHoursRow[]>(
@@ -60,7 +60,7 @@ export async function PUT(request: NextRequest) {
   try {
     const rl = rateLimit(request, { windowMs: 60_000, max: 30 });
     if (!rl.ok) return rl.response!;
-    const actor = await requirePermission(request, ["chatbot.manage"]);
+    const actor = await requirePermission(request, ["chatbot.chat.view"]);
     let body: unknown;
     try {
       body = await request.json();

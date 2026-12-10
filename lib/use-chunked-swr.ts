@@ -10,6 +10,8 @@ interface ChunkedOptions {
   dataKey: string;
   totalKey?: string;
   enabled?: boolean;
+  refreshInterval?: number;
+  noCache?: boolean;
 }
 
 interface CacheEntry {
@@ -63,6 +65,8 @@ export function useChunkedSWR<T>({
   dataKey,
   totalKey = "total",
   enabled = true,
+  refreshInterval = 0,
+  noCache = false,
 }: ChunkedOptions) {
   const [items, setItems] = useState<T[]>([]);
   const [total, setTotal] = useState(0);
@@ -140,7 +144,7 @@ export function useChunkedSWR<T>({
         try {
           setLoading(true);
           const res = await fetch(buildUrl(0), {
-            cache: "default",
+            cache: noCache ? "no-store" : "default",
             signal: controller.signal,
           });
           if (!res.ok) {
@@ -190,6 +194,7 @@ export function useChunkedSWR<T>({
     paramsKey,
     endpoint,
     cacheKey,
+    noCache,
   ]);
 
   const loadMore = useCallback(async () => {
@@ -203,7 +208,7 @@ export function useChunkedSWR<T>({
 
     try {
       const res = await fetch(buildUrl(nextPage), {
-        cache: "default",
+        cache: noCache ? "no-store" : "default",
         signal: controller.signal,
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -228,7 +233,7 @@ export function useChunkedSWR<T>({
         if (abortRef.current === controller) abortRef.current = null;
       }
     }
-  }, [abortPendingRequest, loading, hasMore, page, buildUrl, dataKey, pageSize]);
+  }, [abortPendingRequest, loading, hasMore, page, buildUrl, dataKey, pageSize, noCache]);
 
   const refresh = useCallback(() => {
     cache.delete(cacheKey);
@@ -276,6 +281,14 @@ export function useChunkedSWR<T>({
       }
     })();
   }, [abortPendingRequest, buildUrl, dataKey, pageSize, totalKey, cacheKey]);
+
+  useEffect(() => {
+    if (!refreshInterval || !enabled) return;
+    const timer = setInterval(() => {
+      if (typeof document === "undefined" || !document.hidden) refresh();
+    }, refreshInterval);
+    return () => clearInterval(timer);
+  }, [enabled, refresh, refreshInterval]);
 
   return {
     items,

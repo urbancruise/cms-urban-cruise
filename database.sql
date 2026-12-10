@@ -27,6 +27,8 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash VARCHAR(255) NOT NULL,
 
     full_name VARCHAR(100),
+    avatar_url VARCHAR(500) NULL,
+    avatar_public_id VARCHAR(255) NULL,
 
     -- Keep existing role for backward compatibility
     role ENUM('admin', 'manager', 'user') DEFAULT 'user',
@@ -96,6 +98,8 @@ CREATE TABLE IF NOT EXISTS cities (
     code VARCHAR(20),
 
     description TEXT,
+    image_url VARCHAR(500) NULL,
+    image_public_id VARCHAR(255) NULL,
 
     is_active BOOLEAN DEFAULT TRUE,
 
@@ -431,13 +435,23 @@ VALUES
     'Full system access',
     TRUE,
     JSON_ARRAY(
-        'dashboard.view',
         'analytics.view',
         'users.view',
+        'users.add',
+        'users.edit',
+        'users.delete',
         'roles.view',
+        'roles.add',
+        'roles.edit',
+        'roles.delete',
         'cities.view',
+        'cities.add',
+        'cities.edit',
+        'cities.delete',
         'profile.view',
         'activity.view'
+        , 'chatbot.chat.view'
+        , 'chatbot.video.view'
     )
 ),
 
@@ -447,7 +461,6 @@ VALUES
     'Manage cruises and bookings',
     TRUE,
     JSON_ARRAY(
-        'dashboard.view',
         'analytics.view',
         'users.view',
         'cities.view',
@@ -462,7 +475,6 @@ VALUES
     'Regular user access',
     TRUE,
     JSON_ARRAY(
-        'dashboard.view',
         'profile.view'
     )
 )

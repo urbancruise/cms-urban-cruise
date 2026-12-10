@@ -41,7 +41,7 @@ export default function LoginForm() {
       try {
         const response = await fetch("/api/auth/me");
         if (response.ok) {
-          router.push("/admin/dashboard");
+          router.push("/admin/analytics");
           return;
         }
       } catch {
@@ -106,7 +106,7 @@ export default function LoginForm() {
         return;
       }
 
-      router.push("/admin/dashboard");
+      router.push("/admin/analytics");
     } catch (err) {
       setErrors({
         general: getErrorMessage(err, "An error occurred during login"),

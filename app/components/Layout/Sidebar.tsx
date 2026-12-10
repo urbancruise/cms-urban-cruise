@@ -5,7 +5,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { useMemo, useState, type ComponentType, type ReactNode } from "react";
 
 import {
-  MdOutlineExplore,
   MdOutlineBarChart,
   MdOutlineLogout,
   MdOutlineClose,
@@ -45,12 +44,6 @@ interface SidebarProps {
 
 const menuItems: MenuItem[] = [
   {
-    icon: MdOutlineExplore,
-    label: "Dashboard",
-    href: "/admin",
-    perm: "dashboard.view",
-  },
-  {
     icon: MdOutlineBarChart,
     label: "Analytics",
     href: "/admin/analytics",
@@ -89,13 +82,13 @@ const menuItems: MenuItem[] = [
       {
         label: "24×7 Chat",
         href: "/admin/chatbot",
-        perm: "chatbot.manage",
+        perm: "chatbot.chat.view",
         exact: true,
       },
       {
         label: "Video Chat",
         href: "/admin/chatbot/video-chat",
-        perm: "chatbot.manage",
+        perm: "chatbot.video.view",
       },
     ],
   },
@@ -143,7 +136,7 @@ const menuItems: MenuItem[] = [
         icon: MdOutlineArticle,
         label: "Our Services",
         href: "/admin/website/services",
-        perm: "urbancruise.vehicles.view",
+        perm: "urbancruise.services.view",
       },
       {
         icon: MdOutlineContactSupport,
@@ -204,7 +197,11 @@ const menuItems: MenuItem[] = [
         href: "/admin/seo/sitemap",
         perm: "seo.sitemap.view",
       },
-      { label: "Robots.txt", href: "/admin/seo/robots", perm: "seo.robots.view" },
+      {
+        label: "Robots.txt Management",
+        href: "/admin/seo/robots",
+        perm: "seo.robots.view",
+      },
       {
         label: "Schema / Structured Data",
         href: "/admin/seo/schema",
@@ -216,13 +213,21 @@ const menuItems: MenuItem[] = [
         href: "/admin/seo/internal-links",
         perm: "seo.internal_links.view",
       },
-      { label: "Search Console", href: "/admin/seo/gsc", perm: "seo.gsc.view" },
+      {
+        label: "Google Search Console",
+        href: "/admin/seo/gsc",
+        perm: "seo.gsc.view",
+      },
       { label: "Google Analytics", href: "/admin/seo/analytics", perm: "seo.ga.view" },
       { label: "Core Web Vitals", href: "/admin/seo/cwv", perm: "seo.cwv.view" },
       { label: "SEO Audit", href: "/admin/seo/audit", perm: "seo.audit.view" },
-      { label: "Issues Center", href: "/admin/seo/issues", perm: "seo.issues.view" },
       {
-        label: "Social / Open Graph",
+        label: "SEO Issues Center",
+        href: "/admin/seo/issues",
+        perm: "seo.issues.view",
+      },
+      {
+        label: "Open Graph / Social SEO",
         href: "/admin/seo/social",
         perm: "seo.social.view",
       },

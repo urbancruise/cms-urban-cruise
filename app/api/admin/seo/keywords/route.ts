@@ -1,13 +1,9 @@
 import { getHttpErrorDetails } from "@/lib/error-message";
 import { NextRequest, NextResponse } from "next/server";
 import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
-import jwt from "jsonwebtoken";
 import pool from "@/lib/db";
 import { rateLimit } from "@/lib/rate-limit";
-
-interface PermissionRow extends RowDataPacket {
-  permissions: string | string[] | null;
-}
+import { requirePermission } from "@/lib/auth-guard";
 
 interface KeywordRow extends RowDataPacket {
   id: number;
@@ -27,50 +23,11 @@ interface CountRow extends RowDataPacket {
   total: number | string;
 }
 
-async function requireAuth(request: NextRequest) {
-  const token = request.cookies.get("token")?.value;
-  if (!token) throw { status: 401, message: "Not authenticated" };
-  return jwt.verify(token, process.env.JWT_SECRET || "fallback_secret") as {
-    userId: number;
-    role: string;
-    roles?: string[];
-  };
-}
-
-async function requireSeoAccess(request: NextRequest) {
-  const decoded = await requireAuth(request);
-  const isAdmin =
-    decoded.role === "admin" ||
-    (Array.isArray(decoded.roles) && decoded.roles.includes("admin"));
-  if (isAdmin) return decoded;
-  const [rows] = await pool.query<PermissionRow[]>(
-    `SELECT r.permissions FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = ? AND r.is_active = 1`,
-    [decoded.userId]
-  );
-  const set = new Set<string>();
-  rows.forEach((r) => {
-    let perms: string[] = [];
-    try {
-      const parsed: unknown =
-        typeof r.permissions === "string"
-          ? JSON.parse(r.permissions)
-          : r.permissions;
-      perms = Array.isArray(parsed)
-        ? parsed.filter((permission): permission is string => typeof permission === "string")
-        : [];
-    } catch {}
-    perms.forEach((p) => set.add(p));
-  });
-  if (![...set].some((p) => p.startsWith("seo.")))
-    throw { status: 403, message: "Access denied." };
-  return decoded;
-}
-
 export async function GET(request: NextRequest) {
   try {
     const rl = rateLimit(request, { windowMs: 60000, max: 120 });
     if (!rl.ok) return rl.response!;
-    await requireSeoAccess(request);
+    await requirePermission(request, ["seo.keywords.view"]);
 
     const { searchParams } = new URL(request.url);
     const cityId = searchParams.get("city_id");
@@ -118,7 +75,7 @@ export async function POST(request: NextRequest) {
   try {
     const rl = rateLimit(request, { windowMs: 60000, max: 30 });
     if (!rl.ok) return rl.response!;
-    await requireSeoAccess(request);
+    await requirePermission(request, ["seo.keywords.view"]);
     const body = await request.json();
 
     const [result] = await pool.query<ResultSetHeader>(

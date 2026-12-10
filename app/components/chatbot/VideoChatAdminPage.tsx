@@ -6,6 +6,7 @@ import { MdOutlineClose, MdOutlineRefresh } from "react-icons/md";
 import { api } from "@/lib/api";
 import { fetcher } from "@/lib/swr-config";
 import VideoCallStage from "@/app/components/chatbot/VideoCallStage";
+import { useAuth } from "@/app/context/AuthContext";
 
 interface VideoCall {
   roomId: string;
@@ -42,6 +43,7 @@ const buttonClass = "inline-flex items-center justify-center gap-2 rounded-lg bg
 const secondaryButtonClass = "inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50";
 
 export default function VideoChatAdminPage() {
+  const { hasPermission } = useAuth();
   const [activeVideoCall, setActiveVideoCall] = useState<ActiveVideoCall | null>(null);
   const [videoTranscriptRoomId, setVideoTranscriptRoomId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
@@ -52,7 +54,9 @@ export default function VideoChatAdminPage() {
     error: videoCallsError,
     mutate: refreshVideoCalls,
   } = useSWR<{ calls: VideoCall[]; scheduledCalls: ScheduledVideoCall[] }>(
-    "/api/admin/chatbot/video-calls",
+    hasPermission("chatbot.video.view")
+      ? "/api/admin/chatbot/video-calls"
+      : null,
     fetcher,
     { refreshInterval: 5000 },
   );
@@ -75,6 +79,16 @@ export default function VideoChatAdminPage() {
   const visibleScheduledCalls = showAllScheduled
     ? videoCallData?.scheduledCalls ?? []
     : (videoCallData?.scheduledCalls ?? []).slice(0, 4);
+
+  if (!hasPermission("chatbot.video.view")) {
+    return (
+      <div className="p-8">
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-700">
+          You do not have permission to view Video Chat.
+        </div>
+      </div>
+    );
+  }
 
   async function acceptVideoCall(call: VideoCall) {
     try {

@@ -19,7 +19,7 @@ export async function PUT(
   try {
     const rl = rateLimit(request, { windowMs: 60_000, max: 30 });
     if (!rl.ok) return rl.response!;
-    const actor = await requirePermission(request, ["chatbot.manage"]);
+    const actor = await requirePermission(request, ["chatbot.chat.view"]);
     const categoryId = getChatbotId((await params).id);
     if (!categoryId) return NextResponse.json({ error: "Invalid category ID." }, { status: 400 });
 

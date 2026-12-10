@@ -24,7 +24,7 @@ export async function GET(request: NextRequest) {
   try {
     const rl = rateLimit(request, { windowMs: 60_000, max: 120 });
     if (!rl.ok) return rl.response!;
-    await requirePermission(request, ["chatbot.manage"]);
+    await requirePermission(request, ["chatbot.chat.view"]);
     const [rows] = await pool.query<HolidayRow[]>(
       `SELECT holiday_date, label, mode_override, day_start, day_end, is_active
        FROM chatbot_holidays ORDER BY holiday_date DESC LIMIT 200`,
@@ -48,7 +48,7 @@ export async function POST(request: NextRequest) {
   try {
     const rl = rateLimit(request, { windowMs: 60_000, max: 30 });
     if (!rl.ok) return rl.response!;
-    const actor = await requirePermission(request, ["chatbot.manage"]);
+    const actor = await requirePermission(request, ["chatbot.chat.view"]);
     let body: unknown;
     try {
       body = await request.json();
@@ -94,7 +94,7 @@ export async function DELETE(request: NextRequest) {
   try {
     const rl = rateLimit(request, { windowMs: 60_000, max: 30 });
     if (!rl.ok) return rl.response!;
-    const actor = await requirePermission(request, ["chatbot.manage"]);
+    const actor = await requirePermission(request, ["chatbot.chat.view"]);
     const holidayDate = z.string().date().safeParse(new URL(request.url).searchParams.get("date"));
     if (!holidayDate.success) {
       return NextResponse.json({ error: "A valid holiday date is required." }, { status: 400 });

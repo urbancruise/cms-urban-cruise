@@ -6,6 +6,7 @@ import Link from "next/link";
 import { io } from "socket.io-client";
 import { api } from "@/lib/api";
 import { fetcher } from "@/lib/swr-config";
+import { useAuth } from "@/app/context/AuthContext";
 import {
   MdOutlineAdd,
   MdOutlineChat,
@@ -130,6 +131,7 @@ const buttonClass = "inline-flex items-center justify-center gap-2 rounded-lg bg
 const secondaryButtonClass = "inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50";
 
 export default function ChatbotAdminPage() {
+  const { hasPermission } = useAuth();
   const [tab, setTab] = useState<Tab>("inbox");
   const [notice, setNotice] = useState("");
   const [selectedConversation, setSelectedConversation] = useState<number | null>(null);
@@ -192,9 +194,9 @@ export default function ChatbotAdminPage() {
   const faqs = faqData?.faqs ?? [];
   const conversations = conversationsData?.conversations ?? [];
   const activeConversation = conversations.find((conversation) => conversation.id === selectedConversation);
-  const visibleTabs = agentData?.canAssignAgentCities
+  const visibleTabs = hasPermission("chatbot.chat.view")
     ? tabs
-    : tabs.filter(({ id }) => id === "inbox" || id === "faqs");
+    : [];
   const loadErrors = [
     ["Overview", overviewError],
     ["FAQ categories", categoriesError],
@@ -565,17 +567,19 @@ export default function ChatbotAdminPage() {
         />
       )}
 
-      {tab === "agents" && agentData?.canAssignAgentCities && (
+      {tab === "agents" && (
         <div className="space-y-5">
-        <ChatbotAgentAssignments
-          agents={agentData?.chatbotAgents ?? []}
-          locations={agentData?.locations ?? []}
-          onSaved={async (message) => {
-            setNotice(message);
-            await refreshAgents();
-          }}
-          onError={setNotice}
-        />
+        {agentData?.canAssignAgentCities && (
+          <ChatbotAgentAssignments
+            agents={agentData.chatbotAgents}
+            locations={agentData.locations}
+            onSaved={async (message) => {
+              setNotice(message);
+              await refreshAgents();
+            }}
+            onError={setNotice}
+          />
+        )}
         <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-5">
             <div>

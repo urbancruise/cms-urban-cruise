@@ -26,6 +26,7 @@ import Pagination from "@/app/components/UI/Pagination";
 import CityPermissionTree, { CityAccess } from "@/app/components/UI/CityPermissionTree";
 import AvatarUpload from "@/app/components/UI/AvatarUpload";
 import { WEBSITE_PERMISSION_TREE, collectAllKeys } from "@/lib/permissionTree";
+import { useAuth } from "@/app/context/AuthContext";
 
 // ============================================
 // Types
@@ -175,7 +176,9 @@ const UserForm = ({
             <input
               type="text"
               value={formData.username}
-              onChange={(e) => setFormData({ ...formData, username: e.target.value })}
+              onChange={(e) =>
+                setFormData((prev) => ({ ...prev, username: e.target.value }))
+              }
               className="w-full pl-10 pr-4 py-2 border border-slate-200 rounded-lg bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500"
               placeholder="Enter username"
               required
@@ -199,7 +202,9 @@ const UserForm = ({
             <input
               type="text"
               value={formData.full_name}
-              onChange={(e) => setFormData({ ...formData, full_name: e.target.value })}
+              onChange={(e) =>
+                setFormData((prev) => ({ ...prev, full_name: e.target.value }))
+              }
               className="w-full pl-10 pr-4 py-2 border border-slate-200 rounded-lg bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500"
               placeholder="Enter full name"
               autoComplete="off"
@@ -219,7 +224,9 @@ const UserForm = ({
             <input
               type="email"
               value={formData.email}
-              onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+              onChange={(e) =>
+                setFormData((prev) => ({ ...prev, email: e.target.value }))
+              }
               className="w-full pl-10 pr-4 py-2 border border-slate-200 rounded-lg bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500"
               placeholder="Enter email"
               required
@@ -239,7 +246,9 @@ const UserForm = ({
             <input
               type="password"
               value={formData.password}
-              onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+              onChange={(e) =>
+                setFormData((prev) => ({ ...prev, password: e.target.value }))
+              }
               className="w-full pl-10 pr-4 py-2 border border-slate-200 rounded-lg bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500"
               placeholder={isEdit ? "Leave blank to keep current" : "Enter password"}
               required={!isEdit}
@@ -403,6 +412,7 @@ const UserForm = ({
 // Main Page
 // ============================================
 export default function UsersManagementPage() {
+  const { hasPermission } = useAuth();
   const [page, setPage] = useState(1);
   const [searchTerm, setSearchTerm] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -479,11 +489,12 @@ export default function UsersManagementPage() {
     setFormLoading(true);
     try {
       const payload = {
-        username: formData.username,
-        email: formData.email,
+        username: formData.username.trim(),
+        email: formData.email.trim().toLowerCase(),
         password: formData.password,
-        full_name: formData.full_name,
+        full_name: formData.full_name.trim(),
         avatar_url: formData.avatar_url,
+        avatar_public_id: formData.avatar_public_id,
         role_ids: formData.role_ids,
         is_active: Boolean(formData.is_active),
         city_ids: formData.city_ids,
@@ -512,10 +523,11 @@ export default function UsersManagementPage() {
 
     try {
       const payload = {
-        username: formData.username,
-        email: formData.email,
-        full_name: formData.full_name,
+        username: formData.username.trim(),
+        email: formData.email.trim().toLowerCase(),
+        full_name: formData.full_name.trim(),
         avatar_url: formData.avatar_url,
+        avatar_public_id: formData.avatar_public_id,
         role_ids: formData.role_ids,
         is_active: Boolean(formData.is_active),
         city_ids: formData.city_ids,
@@ -620,16 +632,18 @@ export default function UsersManagementPage() {
           <h1 className="text-3xl font-bold text-slate-900">User Management</h1>
           <p className="text-slate-500 mt-1">Manage all users ({total} total)</p>
         </div>
-        <button
-          onClick={() => {
-            resetForm();
-            setIsCreateModalOpen(true);
-          }}
-          className="flex items-center gap-2 px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg transition-colors shadow-sm"
-        >
-          <MdOutlinePersonAdd className="w-4 h-4" />
-          <span>Add User</span>
-        </button>
+        {hasPermission("users.add") && (
+          <button
+            onClick={() => {
+              resetForm();
+              setIsCreateModalOpen(true);
+            }}
+            className="flex items-center gap-2 px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg transition-colors shadow-sm"
+          >
+            <MdOutlinePersonAdd className="w-4 h-4" />
+            <span>Add User</span>
+          </button>
+        )}
       </div>
 
       {/* Filters */}
@@ -808,14 +822,17 @@ export default function UsersManagementPage() {
                         >
                           <MdOutlineVisibility className="w-4 h-4 text-slate-400 hover:text-teal-600" />
                         </button>
-                        <button
-                          onClick={() => openEditModal(user)}
-                          className="p-1.5 hover:bg-teal-50 rounded-lg transition-colors"
-                          title="Edit"
-                        >
-                          <MdOutlineEdit className="w-4 h-4 text-slate-400 hover:text-teal-600" />
-                        </button>
-                        {!(user.roles || []).some((r) => r.slug === "admin") &&
+                        {hasPermission("users.edit") && (
+                          <button
+                            onClick={() => openEditModal(user)}
+                            className="p-1.5 hover:bg-teal-50 rounded-lg transition-colors"
+                            title="Edit"
+                          >
+                            <MdOutlineEdit className="w-4 h-4 text-slate-400 hover:text-teal-600" />
+                          </button>
+                        )}
+                        {hasPermission("users.delete") &&
+                          !(user.roles || []).some((r) => r.slug === "admin") &&
                           user.role !== "admin" && (
                             <button
                               onClick={() => handleDeleteUser(user)}

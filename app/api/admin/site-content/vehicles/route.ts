@@ -78,6 +78,13 @@ async function requireSiteContentAccess(request: NextRequest) {
     "urbancruise.home.view",
     "urbancruise.vehicles.view",
     "urbancruise.services.view",
+    "urbancruise.services.jimcorbett.view",
+    "urbancruise.services.dodham.view",
+    "urbancruise.services.chardham.view",
+    "urbancruise.services.pilgrimage.view",
+    "urbancruise.services.wedding.view",
+    "urbancruise.services.corporate.view",
+    "urbancruise.services.vacations.view",
     "urbancruise.services.localtravel.view",
   ];
 

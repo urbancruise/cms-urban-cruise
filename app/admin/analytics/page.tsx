@@ -39,12 +39,17 @@ interface AnalyticsData {
     totalCities: number;
     activeCities: number;
     growthRate: number;
+    addedToday: number;
+    addedUsersToday: number;
+    addedRolesToday: number;
+    addedCitiesToday: number;
   };
   monthlyUsers: MonthlyPoint[];
   monthlyRoles: MonthlyPoint[];
   monthlyCities: MonthlyPoint[];
   roleDist: RoleDist[];
   cityDist: CityDist[];
+  updatedAt: string;
 }
 
 function BarChart({
@@ -85,7 +90,13 @@ function BarChart({
 
 export default function AnalyticsPage() {
   const { data, isLoading, error, mutate } = useScopedFetch<AnalyticsData>(
-    "/api/admin/analytics/stats"
+    "/api/admin/analytics/stats",
+    {
+      refreshInterval: 30_000,
+      revalidateOnFocus: true,
+      revalidateIfStale: true,
+      dedupingInterval: 0,
+    }
   );
 
   // ✅ Skeleton on initial load
@@ -103,7 +114,7 @@ export default function AnalyticsPage() {
     );
   }
 
-  const totalUsers = data.kpis.totalUsers || 1;
+  const totalUsers = Math.max(data.kpis.totalUsers, 1);
 
   const metrics = [
     {
@@ -112,6 +123,20 @@ export default function AnalyticsPage() {
       change: `${data.kpis.growthRate >= 0 ? "+" : ""}${data.kpis.growthRate}%`,
       trend: data.kpis.growthRate >= 0 ? "up" : "down",
       period: "vs last month",
+    },
+    {
+      label: "Active Users",
+      value: data.kpis.activeUsers.toString(),
+      change: `${data.kpis.totalUsers > 0 ? Math.round((data.kpis.activeUsers / data.kpis.totalUsers) * 100) : 0}%`,
+      trend: "up",
+      period: "of all users",
+    },
+    {
+      label: "Added Today",
+      value: data.kpis.addedToday.toString(),
+      change: `${data.kpis.addedUsersToday} users`,
+      trend: "up",
+      period: `${data.kpis.addedRolesToday} roles · ${data.kpis.addedCitiesToday} cities`,
     },
     {
       label: "Total Roles",
@@ -127,13 +152,6 @@ export default function AnalyticsPage() {
       trend: "up",
       period: "current",
     },
-    {
-      label: "Growth Rate",
-      value: `${data.kpis.growthRate}%`,
-      change: `${data.kpis.growthRate >= 0 ? "+" : ""}${data.kpis.growthRate}%`,
-      trend: data.kpis.growthRate >= 0 ? "up" : "down",
-      period: "vs last month",
-    },
   ];
 
   return (
@@ -141,7 +159,23 @@ export default function AnalyticsPage() {
       <div className="flex items-center justify-between mb-8">
         <div>
           <h1 className="text-3xl font-bold text-slate-900">Analytics</h1>
-          <p className="text-slate-500 mt-1">Track users, roles and cities activity</p>
+          <p className="text-slate-500 mt-1">
+            Live users, roles and cities activity
+          </p>
+          <p className="mt-1 text-xs font-medium text-emerald-600">
+            Live · updates every 30 seconds
+            {data?.updatedAt && (
+              <>
+                {" "}
+                · Updated{" "}
+                {new Date(data.updatedAt).toLocaleTimeString("en-IN", {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                  second: "2-digit",
+                })}
+              </>
+            )}
+          </p>
         </div>
         <button
           onClick={() => mutate()}

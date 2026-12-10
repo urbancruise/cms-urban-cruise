@@ -8,6 +8,8 @@ import { rateLimit } from "@/lib/rate-limit";
 import { parseBody, CityUpdateSchema } from "@/lib/validators";
 import { revalidateWebsite } from "@/lib/revalidate";
 import { deleteImage } from "@/lib/cloudinary";
+import { requirePermission } from "@/lib/auth-guard";
+import { respondError } from "@/lib/api-error";
 import type { RowDataPacket } from "mysql2/promise";
 
 interface CityPermissionRoleRow extends RowDataPacket {
@@ -123,17 +125,6 @@ async function requireCityReadAccess(request: NextRequest) {
   return decoded;
 }
 
-async function requireAdmin(request: NextRequest) {
-  const decoded = await requireAuth(request);
-
-  const isAdmin =
-    decoded.role === "admin" ||
-    (Array.isArray(decoded.roles) && decoded.roles.includes("admin"));
-
-  if (!isAdmin) throw { status: 403, message: "Access denied. Admin only." };
-  return decoded;
-}
-
 // ============================================
 // Normalize empty strings → null
 // ============================================
@@ -186,13 +177,14 @@ export async function GET(
       {
         city: {
           ...city,
+          is_active: Boolean(city.is_active),
           user_count: Number(userCountRows[0]?.count) || 0,
         },
       },
       {
         status: 200,
         headers: {
-          "Cache-Control": "private, max-age=30, stale-while-revalidate=120",
+          "Cache-Control": "no-store, max-age=0",
         },
       }
     );
@@ -223,7 +215,7 @@ export async function PUT(
     const rl = rateLimit(request, { windowMs: 60000, max: 30 });
     if (!rl.ok) return rl.response!;
 
-    const decoded = await requireAdmin(request);
+    const decoded = await requirePermission(request, ["cities.edit"]);
     const { id } = await params;
     const cityId = parseInt(id, 10);
 
@@ -244,11 +236,8 @@ export async function PUT(
       );
     }
 
-    console.log("[PUT city] body:", JSON.stringify(body, null, 2));
-
     const parsed = parseBody(CityUpdateSchema, body);
     if (!parsed.ok) {
-      console.error("[PUT city] Validation failed:", parsed.error);
       return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
 
@@ -364,7 +353,7 @@ export async function PUT(
     // Revalidate public website
     await revalidateWebsite({
       tags: ["cities"],
-      paths: ["/", "/sitemap.xml"],
+      paths: ["/", "/api/locations", "/sitemap.xml"],
     });
 
     try {
@@ -408,21 +397,12 @@ export async function PUT(
     return NextResponse.json({
       success: true,
       message: "City updated successfully",
-      city: updatedCity,
+      city: updatedCity
+        ? { ...updatedCity, is_active: Boolean(updatedCity.is_active) }
+        : null,
     });
   } catch (err: unknown) {
-    const httpError = getHttpErrorDetails(err);
-    if (httpError) {
-      return NextResponse.json(
-        { error: httpError.message },
-        { status: httpError.status }
-      );
-    }
-    console.error("Update city error:", err);
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
-    );
+    return respondError(err, "PUT /api/admin/cities/[id]");
   }
 }
 
@@ -437,7 +417,7 @@ export async function DELETE(
     const rl = rateLimit(request, { windowMs: 60000, max: 20 });
     if (!rl.ok) return rl.response!;
 
-    const decoded = await requireAdmin(request);
+    const decoded = await requirePermission(request, ["cities.delete"]);
     const { id } = await params;
     const cityId = parseInt(id, 10);
 
@@ -508,17 +488,6 @@ export async function DELETE(
       message: "City deleted successfully",
     });
   } catch (err: unknown) {
-    const httpError = getHttpErrorDetails(err);
-    if (httpError) {
-      return NextResponse.json(
-        { error: httpError.message },
-        { status: httpError.status }
-      );
-    }
-    console.error("Delete city error:", err);
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
-    );
+    return respondError(err, "DELETE /api/admin/cities/[id]");
   }
 }

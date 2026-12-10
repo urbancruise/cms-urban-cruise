@@ -19,6 +19,7 @@ import {
   MdOutlineLocationOn,
   MdOutlineSearch,
 } from "react-icons/md";
+import { useAuth } from "@/app/context/AuthContext";
 
 interface City {
   id: number;
@@ -44,6 +45,7 @@ const emptyForm = {
 };
 
 export default function CitiesPage() {
+  const { hasPermission } = useAuth();
   const [searchTerm, setSearchTerm] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -105,7 +107,13 @@ export default function CitiesPage() {
         : "/api/admin/cities";
       const method = editing ? "PUT" : "POST";
 
-      await api(url, { method, body: formData });
+      await api(url, {
+        method,
+        body: {
+          ...formData,
+          is_active: Boolean(formData.is_active),
+        },
+      });
 
       await mutate();
       setIsModalOpen(false);
@@ -146,12 +154,14 @@ export default function CitiesPage() {
           >
             <MdOutlineRefresh className="w-5 h-5 text-slate-500" />
           </button>
-          <button
-            onClick={openCreate}
-            className="flex items-center gap-2 px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg transition-colors shadow-sm"
-          >
-            <MdOutlineAdd className="w-4 h-4" /> Add City
-          </button>
+          {hasPermission("cities.add") && (
+            <button
+              onClick={openCreate}
+              className="flex items-center gap-2 px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg transition-colors shadow-sm"
+            >
+              <MdOutlineAdd className="w-4 h-4" /> Add City
+            </button>
+          )}
         </div>
       </div>
 
@@ -235,20 +245,24 @@ export default function CitiesPage() {
               )}
 
               <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-                <button
-                  onClick={() => openEdit(city)}
-                  className="p-1.5 hover:bg-teal-50 rounded-lg transition-colors"
-                  title="Edit"
-                >
-                  <MdOutlineEdit className="w-4 h-4 text-slate-400 hover:text-teal-600" />
-                </button>
-                <button
-                  onClick={() => handleDelete(city)}
-                  className="p-1.5 hover:bg-red-50 rounded-lg transition-colors"
-                  title="Delete"
-                >
-                  <MdOutlineDelete className="w-4 h-4 text-slate-400 hover:text-red-600" />
-                </button>
+                {hasPermission("cities.edit") && (
+                  <button
+                    onClick={() => openEdit(city)}
+                    className="p-1.5 hover:bg-teal-50 rounded-lg transition-colors"
+                    title="Edit"
+                  >
+                    <MdOutlineEdit className="w-4 h-4 text-slate-400 hover:text-teal-600" />
+                  </button>
+                )}
+                {hasPermission("cities.delete") && (
+                  <button
+                    onClick={() => handleDelete(city)}
+                    className="p-1.5 hover:bg-red-50 rounded-lg transition-colors"
+                    title="Delete"
+                  >
+                    <MdOutlineDelete className="w-4 h-4 text-slate-400 hover:text-red-600" />
+                  </button>
+                )}
               </div>
             </div>
           ))}

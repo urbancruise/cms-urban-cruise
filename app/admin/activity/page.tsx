@@ -53,6 +53,12 @@ const ENTITY_LABEL: Record<string, string> = {
   role: "Role",
   city: "City",
   profile: "Profile",
+  blog: "Blog",
+  chatbot_faq: "Chatbot FAQ",
+  chatbot_agent: "Chatbot Agent",
+  chatbot_faq_category: "FAQ Category",
+  chatbot_settings: "Chatbot Settings",
+  chatbot_holiday: "Chatbot Holiday",
 };
 
 const PAGE_SIZE = 20;
@@ -97,6 +103,8 @@ export default function ActivityPage() {
     pageSize: PAGE_SIZE,
     dataKey: "activities",
     totalKey: "total",
+    refreshInterval: 30_000,
+    noCache: true,
   });
 
   const handleLoadMore = useCallback(() => {
@@ -195,6 +203,13 @@ export default function ActivityPage() {
           <option value="user">Users</option>
           <option value="role">Roles</option>
           <option value="city">Cities</option>
+          <option value="profile">Website Content</option>
+          <option value="blog">Blog</option>
+          <option value="chatbot_faq">Chatbot FAQs</option>
+          <option value="chatbot_agent">Chatbot Agents</option>
+          <option value="chatbot_faq_category">FAQ Categories</option>
+          <option value="chatbot_settings">Chatbot Settings</option>
+          <option value="chatbot_holiday">Chatbot Holidays</option>
         </select>
         <select
           value={action}

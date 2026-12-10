@@ -32,7 +32,7 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
   try {
     const rl = rateLimit(request, { windowMs: 60_000, max: 120 });
     if (!rl.ok) return rl.response!;
-    const actor = await requirePermission(request, ["chatbot.manage"]);
+    const actor = await requirePermission(request, ["chatbot.chat.view"]);
     const locationScope = await getChatbotLocationScope(actor);
     const sessionId = getChatbotId((await params).id);
     if (!sessionId) return NextResponse.json({ error: "Invalid conversation ID." }, { status: 400 });
@@ -68,7 +68,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
   try {
     const rl = rateLimit(request, { windowMs: 60_000, max: 60 });
     if (!rl.ok) return rl.response!;
-    const actor = await requirePermission(request, ["chatbot.manage"]);
+    const actor = await requirePermission(request, ["chatbot.chat.view"]);
     const locationScope = await getChatbotLocationScope(actor);
     if ((await getCurrentChatbotServiceMode()) !== "day") {
       return NextResponse.json({ error: "Agent support is closed outside 09:00–21:00 IST." }, { status: 409 });
@@ -148,7 +148,7 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
   try {
     const rl = rateLimit(request, { windowMs: 60_000, max: 30 });
     if (!rl.ok) return rl.response!;
-    const actor = await requirePermission(request, ["chatbot.manage"]);
+    const actor = await requirePermission(request, ["chatbot.chat.view"]);
     const locationScope = await getChatbotLocationScope(actor);
     const sessionId = getChatbotId((await params).id);
     if (!sessionId) return NextResponse.json({ error: "Invalid conversation ID." }, { status: 400 });

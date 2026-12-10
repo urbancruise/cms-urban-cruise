@@ -7,7 +7,7 @@ import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import pool from "@/lib/db";
 import { logActivity } from "@/lib/activity";
 import { rateLimit } from "@/lib/rate-limit";
-import { requireSeoAccess } from "@/lib/auth-guard";
+import { requirePermission } from "@/lib/auth-guard";
 import { respondError } from "@/lib/api-error";
 import { revalidateWebsite } from "@/lib/revalidate";
 import { calculateSeoScore } from "@/lib/seo-score";
@@ -44,7 +44,15 @@ export async function GET(request: NextRequest) {
     const rl = rateLimit(request, { windowMs: 60_000, max: 120 });
     if (!rl.ok) return rl.response;
 
-    await requireSeoAccess(request);
+    await requirePermission(request, [
+      "seo.pages.view",
+      "seo.content.view",
+      "seo.urls.view",
+      "seo.sitemap.view",
+      "seo.location.view",
+      "seo.issues.view",
+      "seo.audit.view",
+    ]);
 
     const { searchParams } = new URL(request.url);
     const cityId = searchParams.get("city_id");
@@ -135,7 +143,10 @@ export async function POST(request: NextRequest) {
     const rl = rateLimit(request, { windowMs: 60_000, max: 30 });
     if (!rl.ok) return rl.response;
 
-    const decoded = await requireSeoAccess(request);
+    const decoded = await requirePermission(request, [
+      "seo.pages.view",
+      "seo.content.view",
+    ]);
     const body = await request.json();
 
     const {

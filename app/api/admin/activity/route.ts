@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import jwt from "jsonwebtoken";
 import pool from "@/lib/db";
 import { rateLimit } from "@/lib/rate-limit";
+import { requirePermission } from "@/lib/auth-guard";
 import type { RowDataPacket } from "mysql2";
 
 interface ActivityRow extends RowDataPacket {
@@ -32,24 +32,6 @@ function isHttpError(error: unknown): error is { status: number; message: string
   );
 }
 
-async function requireAdmin(request: NextRequest) {
-  const token = request.cookies.get("token")?.value;
-  if (!token) throw { status: 401, message: "Not authenticated" };
-
-  const decoded = jwt.verify(token, process.env.JWT_SECRET || "fallback_secret") as {
-    userId: number;
-    role: string;
-    roles?: string[];
-  };
-
-  const isAdmin =
-    decoded.role === "admin" ||
-    (Array.isArray(decoded.roles) && decoded.roles.includes("admin"));
-
-  if (!isAdmin) throw { status: 403, message: "Access denied. Admin only." };
-  return decoded;
-}
-
 function safeJsonParse(s: string) {
   try {
     return JSON.parse(s);
@@ -63,7 +45,7 @@ export async function GET(request: NextRequest) {
     const rl = rateLimit(request, { windowMs: 60000, max: 90 });
     if (!rl.ok) return rl.response!;
 
-    await requireAdmin(request);
+    await requirePermission(request, ["activity.view"]);
     const { searchParams } = new URL(request.url);
 
     const entityType = searchParams.get("entity_type") || "";
@@ -128,7 +110,7 @@ export async function GET(request: NextRequest) {
       },
       {
         headers: {
-          "Cache-Control": "private, max-age=10, stale-while-revalidate=60",
+          "Cache-Control": "no-store, max-age=0",
         },
       }
     );

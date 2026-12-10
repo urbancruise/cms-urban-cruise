@@ -5,7 +5,7 @@ import pool from "@/lib/db";
 import { logActivity } from "@/lib/activity";
 import { rateLimit } from "@/lib/rate-limit";
 import { parseBody, UserCreateSchema } from "@/lib/validators";
-import { requireAdmin } from "@/lib/auth-guard";
+import { requirePermission } from "@/lib/auth-guard";
 import { respondError } from "@/lib/api-error";
 import {
   RATE_LIMIT_ADMIN_MAX,
@@ -81,7 +81,7 @@ export async function GET(request: NextRequest) {
     });
     if (!rl.ok) return rl.response;
 
-    await requireAdmin(request);
+    await requirePermission(request, ["users.view"]);
 
     const { searchParams } = new URL(request.url);
     const limit = Math.min(Number(searchParams.get("limit")) || PAGE_SIZE_DEFAULT, 100);
@@ -224,7 +224,7 @@ export async function POST(request: NextRequest) {
     });
     if (!rl.ok) return rl.response;
 
-    const decoded = await requireAdmin(request);
+    const decoded = await requirePermission(request, ["users.add"]);
 
     const body = await request.json();
     const parsed = parseBody(UserCreateSchema, body);

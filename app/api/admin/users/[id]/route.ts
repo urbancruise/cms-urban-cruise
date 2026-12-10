@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { RowDataPacket } from "mysql2/promise";
-import jwt from "jsonwebtoken";
 import bcrypt from "bcryptjs";
 import pool from "@/lib/db";
 import { logActivity } from "@/lib/activity";
 import { rateLimit } from "@/lib/rate-limit";
 import { parseBody, UserUpdateSchema } from "@/lib/validators";
+import { requirePermission } from "@/lib/auth-guard";
 
 interface UserRow extends RowDataPacket {
   id: number;
@@ -13,6 +13,7 @@ interface UserRow extends RowDataPacket {
   email: string;
   full_name: string | null;
   avatar_url: string | null;
+  avatar_public_id: string | null;
   role: string | null;
   role_id: number | null;
   is_active: number | boolean;
@@ -69,28 +70,6 @@ function getHttpError(error: unknown): { status: number; message: string } | nul
 }
 
 // ============================================
-// Auth
-// ============================================
-async function requireAdmin(request: NextRequest) {
-  const token = request.cookies.get("token")?.value;
-  if (!token) throw { status: 401, message: "Not authenticated" };
-
-  const decoded = jwt.verify(token, process.env.JWT_SECRET || "fallback_secret") as {
-    userId: number;
-    role: string;
-    roles?: string[];
-    username?: string;
-  };
-
-  const isAdmin =
-    decoded.role === "admin" ||
-    (Array.isArray(decoded.roles) && decoded.roles.includes("admin"));
-
-  if (!isAdmin) throw { status: 403, message: "Access denied. Admin only." };
-  return decoded;
-}
-
-// ============================================
 // GET single user
 // ============================================
 export async function GET(
@@ -101,7 +80,7 @@ export async function GET(
     const rl = rateLimit(request, { windowMs: 60000, max: 120 });
     if (!rl.ok) return rl.response!;
 
-    await requireAdmin(request);
+    await requirePermission(request, ["users.view"]);
     const { id } = await params;
     const userId = parseInt(id, 10);
     if (isNaN(userId)) {
@@ -183,7 +162,7 @@ export async function PUT(
     const rl = rateLimit(request, { windowMs: 60000, max: 30 });
     if (!rl.ok) return rl.response!;
 
-    const decoded = await requireAdmin(request);
+    const decoded = await requirePermission(request, ["users.edit"]);
     const { id } = await params;
     const userId = parseInt(id, 10);
     if (isNaN(userId)) {
@@ -192,21 +171,17 @@ export async function PUT(
 
     const body = await request.json();
 
-    console.log("[PUT user] Raw body received:", JSON.stringify(body, null, 2));
-
     const parsed = parseBody(UserUpdateSchema, body);
     if (!parsed.ok) {
-      console.error("[PUT user] Validation failed:", parsed.error);
       return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
-
-    console.log("[PUT user] Parsed data:", JSON.stringify(parsed.data, null, 2));
 
     const {
       username,
       email,
       full_name,
       avatar_url,
+      avatar_public_id,
       role_ids,
       is_active,
       password,
@@ -293,7 +268,10 @@ export async function PUT(
       if (avatar_url !== undefined) {
         fields.push("avatar_url = ?");
         values.push(avatar_url || null);
-        console.log("[PUT user] Setting avatar_url =", avatar_url);
+      }
+      if (avatar_public_id !== undefined) {
+        fields.push("avatar_public_id = ?");
+        values.push(avatar_public_id || null);
       }
 
       if (is_active !== undefined) {
@@ -319,9 +297,6 @@ export async function PUT(
       if (fields.length > 0) {
         values.push(userId);
         const query = `UPDATE users SET ${fields.join(", ")} WHERE id = ?`;
-        console.log("[PUT user] Executing query:", query);
-        console.log("[PUT user] Values:", values);
-
         await connection.query(query, values);
       }
 
@@ -401,8 +376,6 @@ export async function PUT(
 
       const updated = rows[0];
       if (!updated) throw new Error("Updated user could not be loaded");
-      console.log("[PUT user] Updated user avatar_url:", updated.avatar_url);
-
       updated.roles = roleRows;
       updated.role_ids = roleRows.map((r) => r.id);
       updated.cities = cityRows;
@@ -479,7 +452,7 @@ export async function DELETE(
     const rl = rateLimit(request, { windowMs: 60000, max: 20 });
     if (!rl.ok) return rl.response!;
 
-    const decoded = await requireAdmin(request);
+    const decoded = await requirePermission(request, ["users.delete"]);
     const { id } = await params;
     const userId = parseInt(id, 10);
     if (isNaN(userId)) {

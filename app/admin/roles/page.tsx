@@ -14,7 +14,6 @@ import {
   MdOutlineWarning,
   MdOutlineCheckCircle,
   MdOutlineError,
-  MdOutlineDashboard,
   MdOutlineBarChart,
   MdOutlineGroup,
   MdOutlineLocationCity,
@@ -33,6 +32,7 @@ import {
   MdOutlineChat,
 } from "react-icons/md";
 import { TableSkeleton } from "@/app/components/UI/PageSkeletons";
+import { useAuth } from "@/app/context/AuthContext";
 
 // ============================================================
 // Types
@@ -67,12 +67,6 @@ interface PermissionGroup {
 // ============================================================
 const PERMISSION_TREE: PermissionGroup[] = [
   {
-    key: "dashboard.view",
-    label: "Dashboard",
-    icon: MdOutlineDashboard,
-    permKey: "dashboard.view",
-  },
-  {
     key: "analytics.view",
     label: "Analytics",
     icon: MdOutlineBarChart,
@@ -89,24 +83,87 @@ const PERMISSION_TREE: PermissionGroup[] = [
     label: "Users",
     icon: MdOutlineGroup,
     permKey: "users.view",
+    children: [
+      {
+        key: "users.add",
+        label: "Add users",
+        permKey: "users.add",
+      },
+      {
+        key: "users.edit",
+        label: "Edit users",
+        permKey: "users.edit",
+      },
+      {
+        key: "users.delete",
+        label: "Delete users",
+        permKey: "users.delete",
+      },
+    ],
   },
   {
     key: "roles.view",
     label: "Roles",
     icon: MdOutlineAdminPanelSettings,
     permKey: "roles.view",
+    children: [
+      {
+        key: "roles.add",
+        label: "Add roles",
+        permKey: "roles.add",
+      },
+      {
+        key: "roles.edit",
+        label: "Edit roles",
+        permKey: "roles.edit",
+      },
+      {
+        key: "roles.delete",
+        label: "Delete roles",
+        permKey: "roles.delete",
+      },
+    ],
   },
   {
     key: "cities.view",
     label: "Cities",
     icon: MdOutlineLocationCity,
     permKey: "cities.view",
+    children: [
+      {
+        key: "cities.add",
+        label: "Add cities",
+        permKey: "cities.add",
+      },
+      {
+        key: "cities.edit",
+        label: "Edit cities",
+        permKey: "cities.edit",
+      },
+      {
+        key: "cities.delete",
+        label: "Delete cities",
+        permKey: "cities.delete",
+      },
+    ],
   },
   {
     key: "chatbot.manage",
     label: "Chatbot",
     icon: MdOutlineChat,
     permKey: "chatbot.manage",
+    children: [
+      {
+        key: "chatbot.chat.view",
+        label: "24×7 Chat",
+        permKey: "chatbot.chat.view",
+      },
+      {
+        key: "chatbot.video.view",
+        label: "Video Chat",
+        permKey: "chatbot.video.view",
+      },
+    ],
   },
   {
     key: "urbancruisewebsite.view",
@@ -188,14 +245,44 @@ const PERMISSION_TREE: PermissionGroup[] = [
         ],
       },
       {
-        key: "urbancruise.faqs.view",
-        label: "FAQs",
-        permKey: "urbancruise.faqs.view",
+        key: "urbancruise.about.view",
+        label: "About Us",
+        permKey: "urbancruise.about.view",
       },
       {
         key: "urbancruise.offerpopup.view",
         label: "Offer Popup",
         permKey: "urbancruise.offerpopup.view",
+      },
+      {
+        key: "urbancruise.careers.view",
+        label: "Careers",
+        permKey: "urbancruise.careers.view",
+      },
+      {
+        key: "urbancruise.faqs.view",
+        label: "FAQs",
+        permKey: "urbancruise.faqs.view",
+      },
+      {
+        key: "urbancruise.testimonials.view",
+        label: "Testimonials",
+        permKey: "urbancruise.testimonials.view",
+      },
+      {
+        key: "urbancruise.partner.view",
+        label: "Partner Program",
+        permKey: "urbancruise.partner.view",
+      },
+      {
+        key: "urbancruise.contact.view",
+        label: "Contact Us",
+        permKey: "urbancruise.contact.view",
+      },
+      {
+        key: "urbancruise.contactinquiries.view",
+        label: "Contact Inquiries",
+        permKey: "urbancruise.contactinquiries.view",
       },
       {
         key: "urbancruise.vehicles.view",
@@ -319,6 +406,54 @@ const PERMISSION_TREE: PermissionGroup[] = [
                 permKey: "urbancruise.vehicles.sleeper.view",
               },
             ],
+          },
+        ],
+      },
+      {
+        key: "urbancruise.services.view",
+        label: "Our Services",
+        icon: MdOutlinePublic,
+        permKey: "urbancruise.services.view",
+        children: [
+          {
+            key: "urbancruise.services.jimcorbett.view",
+            label: "Jim Corbett",
+            permKey: "urbancruise.services.jimcorbett.view",
+          },
+          {
+            key: "urbancruise.services.dodham.view",
+            label: "Do Dham Yatra",
+            permKey: "urbancruise.services.dodham.view",
+          },
+          {
+            key: "urbancruise.services.chardham.view",
+            label: "Char Dham Yatra",
+            permKey: "urbancruise.services.chardham.view",
+          },
+          {
+            key: "urbancruise.services.pilgrimage.view",
+            label: "Pilgrimage Travel",
+            permKey: "urbancruise.services.pilgrimage.view",
+          },
+          {
+            key: "urbancruise.services.wedding.view",
+            label: "Wedding Travel",
+            permKey: "urbancruise.services.wedding.view",
+          },
+          {
+            key: "urbancruise.services.corporate.view",
+            label: "Corporate Travel",
+            permKey: "urbancruise.services.corporate.view",
+          },
+          {
+            key: "urbancruise.services.vacations.view",
+            label: "Vacations",
+            permKey: "urbancruise.services.vacations.view",
+          },
+          {
+            key: "urbancruise.services.localtravel.view",
+            label: "Local Travel",
+            permKey: "urbancruise.services.localtravel.view",
           },
         ],
       },
@@ -469,6 +604,7 @@ const emptyForm = {
 };
 
 export default function RolesPage() {
+  const { hasPermission } = useAuth();
   const [roles, setRoles] = useState<Role[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -496,7 +632,7 @@ export default function RolesPage() {
   const fetchRoles = useCallback(async (showLoading = false) => {
     if (showLoading) setLoading(true);
     try {
-      const res = await fetch("/api/admin/roles"); // GET — no CSRF needed
+      const res = await fetch("/api/admin/roles", { cache: "no-store" });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to load roles");
       setRoles(data.roles || []);
@@ -716,7 +852,7 @@ export default function RolesPage() {
             <span className="w-5 flex-shrink-0" />
           )}
 
-          {node.permKey ? (
+          {node.permKey && !hasChildren ? (
             <input
               type="checkbox"
               checked={formData.permissions.includes(node.permKey)}
@@ -811,12 +947,14 @@ export default function RolesPage() {
           >
             <MdOutlineRefresh className="w-5 h-5 text-slate-500" />
           </button>
-          <button
-            onClick={openCreate}
-            className="flex items-center gap-2 px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg transition-colors shadow-sm"
-          >
-            <MdOutlineAdd className="w-4 h-4" /> Add Role
-          </button>
+          {hasPermission("roles.add") && (
+            <button
+              onClick={openCreate}
+              className="flex items-center gap-2 px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg transition-colors shadow-sm"
+            >
+              <MdOutlineAdd className="w-4 h-4" /> Add Role
+            </button>
+          )}
         </div>
       </div>
 
@@ -903,15 +1041,17 @@ export default function RolesPage() {
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-right">
                         <div className="flex justify-end gap-2">
-                          <button
-                            onClick={() => openEdit(role)}
-                            className="p-1.5 hover:bg-teal-50 rounded-lg transition-colors"
-                            title="Edit role"
-                          >
-                            <MdOutlineEdit className="w-4 h-4 text-slate-400 hover:text-teal-600" />
-                          </button>
+                          {hasPermission("roles.edit") && (
+                            <button
+                              onClick={() => openEdit(role)}
+                              className="p-1.5 hover:bg-teal-50 rounded-lg transition-colors"
+                              title="Edit role"
+                            >
+                              <MdOutlineEdit className="w-4 h-4 text-slate-400 hover:text-teal-600" />
+                            </button>
+                          )}
 
-                          {!isProtectedRole(role) ? (
+                          {hasPermission("roles.delete") && !isProtectedRole(role) ? (
                             <button
                               onClick={() => openDeleteModal(role)}
                               className="p-1.5 hover:bg-red-50 rounded-lg transition-colors"
@@ -919,14 +1059,14 @@ export default function RolesPage() {
                             >
                               <MdOutlineDelete className="w-4 h-4 text-slate-400 hover:text-red-600" />
                             </button>
-                          ) : (
+                          ) : hasPermission("roles.delete") ? (
                             <div
                               className="p-1.5 opacity-40 cursor-not-allowed"
                               title="Admin role cannot be deleted"
                             >
                               <MdOutlineDelete className="w-4 h-4 text-slate-400" />
                             </div>
-                          )}
+                          ) : null}
                         </div>
                       </td>
                     </tr>

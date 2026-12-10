@@ -5,7 +5,6 @@ import {
   WEBSITE_PAGE_PERMISSIONS,
 } from "@/lib/website-page-permissions";
 import {
-  MdOutlineDashboard,
   MdOutlineBarChart,
   MdOutlineGroup,
   MdOutlineLocationCity,
@@ -277,10 +276,45 @@ export const WEBSITE_PERMISSION_TREE: PermissionGroup[] = [
       },
       {
         key: "urbancruise.services.view",
-        label: "Website Services",
+        label: "Our Services",
         icon: MdOutlinePublic,
         permKey: "urbancruise.services.view",
         children: [
+          {
+            key: "urbancruise.services.jimcorbett.view",
+            label: "Jim Corbett",
+            permKey: "urbancruise.services.jimcorbett.view",
+          },
+          {
+            key: "urbancruise.services.dodham.view",
+            label: "Do Dham Yatra",
+            permKey: "urbancruise.services.dodham.view",
+          },
+          {
+            key: "urbancruise.services.chardham.view",
+            label: "Char Dham Yatra",
+            permKey: "urbancruise.services.chardham.view",
+          },
+          {
+            key: "urbancruise.services.pilgrimage.view",
+            label: "Pilgrimage Travel",
+            permKey: "urbancruise.services.pilgrimage.view",
+          },
+          {
+            key: "urbancruise.services.wedding.view",
+            label: "Wedding Travel",
+            permKey: "urbancruise.services.wedding.view",
+          },
+          {
+            key: "urbancruise.services.corporate.view",
+            label: "Corporate Travel",
+            permKey: "urbancruise.services.corporate.view",
+          },
+          {
+            key: "urbancruise.services.vacations.view",
+            label: "Vacations",
+            permKey: "urbancruise.services.vacations.view",
+          },
           {
             key: "urbancruise.services.localtravel.view",
             label: "Local Travel",
@@ -388,12 +422,6 @@ export const SEO_PERMISSION_TREE: PermissionGroup[] = [
 
 export const FULL_PERMISSION_TREE: PermissionGroup[] = [
   {
-    key: "dashboard.view",
-    label: "Dashboard",
-    icon: MdOutlineDashboard,
-    permKey: "dashboard.view",
-  },
-  {
     key: "analytics.view",
     label: "Analytics",
     icon: MdOutlineBarChart,
@@ -405,24 +433,92 @@ export const FULL_PERMISSION_TREE: PermissionGroup[] = [
     icon: MdOutlineHistory,
     permKey: "activity.view",
   },
-  { key: "users.view", label: "Users", icon: MdOutlineGroup, permKey: "users.view" },
+  {
+    key: "users.view",
+    label: "Users",
+    icon: MdOutlineGroup,
+    permKey: "users.view",
+    children: [
+      {
+        key: "users.add",
+        label: "Add users",
+        permKey: "users.add",
+      },
+      {
+        key: "users.edit",
+        label: "Edit users",
+        permKey: "users.edit",
+      },
+      {
+        key: "users.delete",
+        label: "Delete users",
+        permKey: "users.delete",
+      },
+    ],
+  },
   {
     key: "roles.view",
     label: "Roles",
     icon: MdOutlineAdminPanelSettings,
     permKey: "roles.view",
+    children: [
+      {
+        key: "roles.add",
+        label: "Add roles",
+        permKey: "roles.add",
+      },
+      {
+        key: "roles.edit",
+        label: "Edit roles",
+        permKey: "roles.edit",
+      },
+      {
+        key: "roles.delete",
+        label: "Delete roles",
+        permKey: "roles.delete",
+      },
+    ],
   },
   {
     key: "cities.view",
     label: "Cities",
     icon: MdOutlineLocationCity,
     permKey: "cities.view",
+    children: [
+      {
+        key: "cities.add",
+        label: "Add cities",
+        permKey: "cities.add",
+      },
+      {
+        key: "cities.edit",
+        label: "Edit cities",
+        permKey: "cities.edit",
+      },
+      {
+        key: "cities.delete",
+        label: "Delete cities",
+        permKey: "cities.delete",
+      },
+    ],
   },
   {
     key: "chatbot.manage",
     label: "Chatbot",
     icon: MdOutlineChat,
     permKey: "chatbot.manage",
+    children: [
+      {
+        key: "chatbot.chat.view",
+        label: "24×7 Chat",
+        permKey: "chatbot.chat.view",
+      },
+      {
+        key: "chatbot.video.view",
+        label: "Video Chat",
+        permKey: "chatbot.video.view",
+      },
+    ],
   },
   ...WEBSITE_PERMISSION_TREE,
   ...SEO_PERMISSION_TREE,

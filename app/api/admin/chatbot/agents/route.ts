@@ -32,7 +32,7 @@ export async function GET(request: NextRequest) {
   try {
     const rl = rateLimit(request, { windowMs: 60_000, max: 120 });
     if (!rl.ok) return rl.response!;
-    const actor = await requirePermission(request, ["chatbot.manage"]);
+    const actor = await requirePermission(request, ["chatbot.chat.view"]);
     const locationScope = await getChatbotLocationScope(actor);
     const canAssignAgentCities = isAdmin(actor);
 

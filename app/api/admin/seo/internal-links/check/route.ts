@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import type { RowDataPacket } from "mysql2/promise";
 import pool from "@/lib/db";
 import { env } from "@/lib/env";
-import { requireSeoAccess } from "@/lib/auth-guard";
+import { requirePermission } from "@/lib/auth-guard";
 import { respondError } from "@/lib/api-error";
 import { HttpError } from "@/lib/http-error";
 import { rateLimit } from "@/lib/rate-limit";
@@ -45,7 +45,10 @@ export async function POST(request: NextRequest) {
   try {
     const rl = rateLimit(request, { windowMs: 60_000, max: 5 });
     if (!rl.ok) return rl.response;
-    await requireSeoAccess(request);
+    await requirePermission(request, [
+      "seo.internal_links.view",
+      "seo.audit.view",
+    ]);
 
     const origin = new URL(env.WEBSITE_ORIGIN);
     const [rows] = await pool.query<InternalLink[]>(

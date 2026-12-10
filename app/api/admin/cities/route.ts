@@ -8,6 +8,8 @@ import { rateLimit } from "@/lib/rate-limit";
 import { parseBody, CityCreateSchema } from "@/lib/validators";
 import { revalidateWebsite } from "@/lib/revalidate";
 import { WEBSITE_PAGE_PERMISSION_KEYS } from "@/lib/website-page-permissions";
+import { requirePermission } from "@/lib/auth-guard";
+import { respondError } from "@/lib/api-error";
 import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 
 interface CityPermissionRoleRow extends RowDataPacket {
@@ -112,17 +114,6 @@ async function requireCityReadAccess(request: NextRequest) {
   return decoded;
 }
 
-async function requireAdmin(request: NextRequest) {
-  const decoded = await requireAuth(request);
-
-  const isAdmin =
-    decoded.role === "admin" ||
-    (Array.isArray(decoded.roles) && decoded.roles.includes("admin"));
-
-  if (!isAdmin) throw { status: 403, message: "Access denied. Admin only." };
-  return decoded;
-}
-
 // ============================================
 // Normalize empty strings → null
 // ============================================
@@ -158,12 +149,17 @@ export async function GET(request: NextRequest) {
 
     const [rows] = await pool.query<CityRow[]>(query, params);
 
+    const cities = rows.map((city) => ({
+      ...city,
+      is_active: Boolean(city.is_active),
+    }));
+
     return NextResponse.json(
-      { cities: rows },
+      { cities },
       {
         status: 200,
         headers: {
-          "Cache-Control": "private, max-age=30, stale-while-revalidate=120",
+          "Cache-Control": "no-store, max-age=0",
         },
       }
     );
@@ -191,14 +187,11 @@ export async function POST(request: NextRequest) {
     const rl = rateLimit(request, { windowMs: 60000, max: 30 });
     if (!rl.ok) return rl.response!;
 
-    const decoded = await requireAdmin(request);
+    const decoded = await requirePermission(request, ["cities.add"]);
     const body = await request.json();
-
-    console.log("[POST city] body:", JSON.stringify(body, null, 2));
 
     const parsed = parseBody(CityCreateSchema, body);
     if (!parsed.ok) {
-      console.error("[POST city] Validation failed:", parsed.error);
       return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
 
@@ -248,7 +241,7 @@ export async function POST(request: NextRequest) {
     // Revalidate public website
     await revalidateWebsite({
       tags: ["cities"],
-      paths: ["/", "/sitemap.xml"],
+      paths: ["/", "/api/locations", "/sitemap.xml"],
     });
 
     await logActivity({
@@ -275,22 +268,13 @@ export async function POST(request: NextRequest) {
       {
         success: true,
         message: "City created successfully",
-        city: newCity[0],
+        city: newCity[0]
+          ? { ...newCity[0], is_active: Boolean(newCity[0].is_active) }
+          : null,
       },
       { status: 201 }
     );
   } catch (err: unknown) {
-    const httpError = getHttpErrorDetails(err);
-    if (httpError) {
-      return NextResponse.json(
-        { error: httpError.message },
-        { status: httpError.status }
-      );
-    }
-    console.error("Create city error:", err);
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
-    );
+    return respondError(err, "POST /api/admin/cities");
   }
 }

@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { RowDataPacket } from "mysql2/promise";
-import jwt from "jsonwebtoken";
 import pool from "@/lib/db";
 import { logActivity } from "@/lib/activity";
 import { rateLimit } from "@/lib/rate-limit";
 import { parseBody, RoleUpdateSchema } from "@/lib/validators";
-import { getErrorMessage } from "@/lib/error-message";
+import { requirePermission } from "@/lib/auth-guard";
+import { respondError } from "@/lib/api-error";
 
 interface RoleRow extends RowDataPacket {
   id: number;
@@ -32,36 +32,6 @@ interface IdRow extends RowDataPacket {
   id: number;
 }
 
-function getHttpError(error: unknown): { status: number; message: string } | null {
-  if (typeof error !== "object" || error === null || !("status" in error)) return null;
-  const { status, message } = error as { status?: unknown; message?: unknown };
-  return typeof status === "number" && typeof message === "string"
-    ? { status, message }
-    : null;
-}
-
-// ============================================
-// Auth
-// ============================================
-async function requireAdmin(request: NextRequest) {
-  const token = request.cookies.get("token")?.value;
-  if (!token) throw { status: 401, message: "Not authenticated" };
-
-  const decoded = jwt.verify(token, process.env.JWT_SECRET || "fallback_secret") as {
-    userId: number;
-    role: string;
-    roles?: string[];
-    username?: string;
-  };
-
-  const isAdmin =
-    decoded.role === "admin" ||
-    (Array.isArray(decoded.roles) && decoded.roles.includes("admin"));
-
-  if (!isAdmin) throw { status: 403, message: "Access denied. Admin only." };
-  return decoded;
-}
-
 // ============================================
 // Helpers
 // ============================================
@@ -86,7 +56,7 @@ export async function GET(
     const rl = rateLimit(request, { windowMs: 60000, max: 120 });
     if (!rl.ok) return rl.response!;
 
-    await requireAdmin(request);
+    await requirePermission(request, ["roles.view"]);
     const { id } = await params;
     const roleId = parseInt(id, 10);
     if (isNaN(roleId)) {
@@ -128,12 +98,7 @@ export async function GET(
       }
     );
   } catch (err: unknown) {
-    const httpError = getHttpError(err);
-    if (httpError) {
-      return NextResponse.json({ error: httpError.message }, { status: httpError.status });
-    }
-    console.error("Get role error:", err);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return respondError(err, "GET /api/admin/roles/[id]");
   }
 }
 
@@ -148,7 +113,7 @@ export async function PUT(
     const rl = rateLimit(request, { windowMs: 60000, max: 30 });
     if (!rl.ok) return rl.response!;
 
-    const decoded = await requireAdmin(request);
+    const decoded = await requirePermission(request, ["roles.edit"]);
     const { id } = await params;
     const roleId = parseInt(id, 10);
 
@@ -295,15 +260,7 @@ export async function PUT(
       },
     });
   } catch (err: unknown) {
-    const httpError = getHttpError(err);
-    if (httpError) {
-      return NextResponse.json({ error: httpError.message }, { status: httpError.status });
-    }
-    console.error("Update role error:", err);
-    return NextResponse.json(
-      { error: "Internal server error: " + getErrorMessage(err, "unknown") },
-      { status: 500 }
-    );
+    return respondError(err, "PUT /api/admin/roles/[id]");
   }
 }
 
@@ -318,7 +275,7 @@ export async function DELETE(
     const rl = rateLimit(request, { windowMs: 60000, max: 20 });
     if (!rl.ok) return rl.response!;
 
-    const decoded = await requireAdmin(request);
+    const decoded = await requirePermission(request, ["roles.delete"]);
     const { id } = await params;
     const roleId = parseInt(id, 10);
 
@@ -380,14 +337,6 @@ export async function DELETE(
       message: "Role deleted successfully",
     });
   } catch (err: unknown) {
-    const httpError = getHttpError(err);
-    if (httpError) {
-      return NextResponse.json({ error: httpError.message }, { status: httpError.status });
-    }
-    console.error("Delete role error:", err);
-    return NextResponse.json(
-      { error: "Internal server error: " + getErrorMessage(err, "unknown") },
-      { status: 500 }
-    );
+    return respondError(err, "DELETE /api/admin/roles/[id]");
   }
 }

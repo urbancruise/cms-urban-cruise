@@ -8,7 +8,7 @@ import type { RowDataPacket } from "mysql2/promise";
 import pool from "@/lib/db";
 import { logActivity } from "@/lib/activity";
 import { rateLimit } from "@/lib/rate-limit";
-import { requireSeoAccess } from "@/lib/auth-guard";
+import { requirePermission } from "@/lib/auth-guard";
 import { respondError } from "@/lib/api-error";
 import { revalidateWebsite } from "@/lib/revalidate";
 import { calculateSeoScore } from "@/lib/seo-score";
@@ -66,7 +66,15 @@ export async function GET(
     const rl = rateLimit(request, { windowMs: 60_000, max: 120 });
     if (!rl.ok) return rl.response;
 
-    await requireSeoAccess(request);
+    await requirePermission(request, [
+      "seo.pages.view",
+      "seo.content.view",
+      "seo.urls.view",
+      "seo.sitemap.view",
+      "seo.location.view",
+      "seo.issues.view",
+      "seo.audit.view",
+    ]);
     const { id } = await params;
 
     const [rows] = await pool.query<SeoPageRow[]>(
@@ -114,7 +122,10 @@ export async function PUT(
     const rl = rateLimit(request, { windowMs: 60_000, max: 60 });
     if (!rl.ok) return rl.response;
 
-    const decoded = await requireSeoAccess(request);
+    const decoded = await requirePermission(request, [
+      "seo.pages.view",
+      "seo.content.view",
+    ]);
     const { id } = await params;
     const body = await request.json();
 
@@ -252,7 +263,7 @@ export async function DELETE(
     const rl = rateLimit(request, { windowMs: 60_000, max: 20 });
     if (!rl.ok) return rl.response;
 
-    const decoded = await requireSeoAccess(request);
+    const decoded = await requirePermission(request, ["seo.pages.view"]);
     const { id } = await params;
 
     // Load path before deletion (for revalidation)

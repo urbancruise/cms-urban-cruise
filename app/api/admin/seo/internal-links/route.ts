@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import type { ResultSetHeader, RowDataPacket } from "mysql2";
 import pool from "@/lib/db";
 import { env } from "@/lib/env";
-import { requireSeoAccess } from "@/lib/auth-guard";
+import { requirePermission } from "@/lib/auth-guard";
 import { respondError } from "@/lib/api-error";
 import { HttpError } from "@/lib/http-error";
 import { rateLimit } from "@/lib/rate-limit";
@@ -21,7 +21,11 @@ export async function GET(request: NextRequest) {
   try {
     const rl = rateLimit(request, { windowMs: 60_000, max: 120 });
     if (!rl.ok) return rl.response;
-    await requireSeoAccess(request);
+    await requirePermission(request, [
+      "seo.internal_links.view",
+      "seo.issues.view",
+      "seo.audit.view",
+    ]);
 
     const broken = new URL(request.url).searchParams.get("broken") === "true";
     const where = broken ? "WHERE is_broken = 1" : "";
@@ -41,7 +45,7 @@ export async function POST(request: NextRequest) {
   try {
     const rl = rateLimit(request, { windowMs: 60_000, max: 30 });
     if (!rl.ok) return rl.response;
-    await requireSeoAccess(request);
+    await requirePermission(request, ["seo.internal_links.view"]);
 
     const body: unknown = await request.json();
     if (!body || typeof body !== "object" || Array.isArray(body)) {
@@ -101,7 +105,7 @@ export async function DELETE(request: NextRequest) {
   try {
     const rl = rateLimit(request, { windowMs: 60_000, max: 30 });
     if (!rl.ok) return rl.response;
-    await requireSeoAccess(request);
+    await requirePermission(request, ["seo.internal_links.view"]);
 
     const id = Number(new URL(request.url).searchParams.get("id"));
     if (!Number.isSafeInteger(id) || id <= 0) {
