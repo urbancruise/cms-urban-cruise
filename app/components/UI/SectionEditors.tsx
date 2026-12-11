@@ -1154,7 +1154,7 @@ export function FormEditor({
                       update({ ...item, type: e.target.value })
                     }
                     className={inputCls}
-                    placeholder="Sedan / SUV / Tempo Traveller / Luxury"
+                    placeholder="Cars & SUVs / Luxury Cars & Vans"
                   />
                 </Field>
                 <Field label="Vehicle Name">
