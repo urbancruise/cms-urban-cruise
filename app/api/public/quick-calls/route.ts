@@ -3,7 +3,7 @@ import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import pool from "@/lib/db";
 import { getQuoteCityFromPageUrl } from "@/lib/quotes";
 import { QuickCallSubmissionSchema } from "@/lib/quick-calls";
-import { requireApiKey, withCors } from "@/lib/public-auth";
+import { requireApiKeyOrWebsiteOrigin, withCors } from "@/lib/public-auth";
 import { rateLimit } from "@/lib/rate-limit";
 
 const corsMethods = "POST, OPTIONS";
@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
       return withCors(rl.response!, corsMethods);
     }
 
-    const auth = await requireApiKey(request);
+    const auth = await requireApiKeyOrWebsiteOrigin(request);
     if (!auth.ok) {
       return withCors(
         NextResponse.json({ error: auth.error }, { status: 401 }),

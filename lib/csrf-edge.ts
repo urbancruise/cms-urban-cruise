@@ -2,7 +2,7 @@
 // Edge-safe CSRF helpers
 //
 // Uses only Web Crypto APIs available in the Edge Runtime.
-// Imported by middleware.ts.
+// Imported by proxy.ts.
 //
 // For Node-only helpers (timingSafeEqual etc.) see lib/csrf.ts
 // ============================================================

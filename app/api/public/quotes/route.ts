@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import pool from "@/lib/db";
 import { getQuoteCityFromPageUrl, QuoteContactSchema } from "@/lib/quotes";
-import { requireApiKey, withCors } from "@/lib/public-auth";
+import { requireApiKeyOrWebsiteOrigin, withCors } from "@/lib/public-auth";
 import { rateLimit } from "@/lib/rate-limit";
 import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 
@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
       return withCors(rl.response!, corsMethods);
     }
 
-    const auth = await requireApiKey(request);
+    const auth = await requireApiKeyOrWebsiteOrigin(request);
     if (!auth.ok) {
       return withCors(
         NextResponse.json({ error: auth.error }, { status: 401 }),

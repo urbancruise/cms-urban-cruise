@@ -2,7 +2,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { RowDataPacket } from "mysql2/promise";
 import pool from "@/lib/db";
-import { requireApiKey, withCors } from "@/lib/public-auth";
+import { requireApiKeyOrWebsiteOrigin, withCors } from "@/lib/public-auth";
 import { rateLimit } from "@/lib/rate-limit";
 
 interface CityRow extends RowDataPacket {
@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
     const rl = rateLimit(request, { windowMs: 60_000, max: 300 });
     if (!rl.ok) return withCors(rl.response!);
 
-    const auth = await requireApiKey(request);
+    const auth = await requireApiKeyOrWebsiteOrigin(request);
     if (!auth.ok) {
       return withCors(
         NextResponse.json({ error: auth.error }, { status: 401 })

@@ -75,7 +75,7 @@ export async function POST(request: NextRequest) {
     // Only expose dev link outside production
     if (!env.IS_PROD) {
       payload.devToken = resetToken;
-      payload.devLink = `http://localhost:5000/reset-password?token=${resetToken}`;
+      payload.devLink = `http://localhost:8000/reset-password?token=${resetToken}`;
     }
 
     return NextResponse.json(payload, { status: 200 });

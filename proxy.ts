@@ -1,5 +1,5 @@
 // ============================================================
-// Next.js 16 — middleware.ts (Edge Runtime)
+// Next.js 16 — proxy.ts (Node.js runtime)
 //
 // Responsibilities:
 //   1. Issue CSRF cookie if missing (on response)
@@ -7,7 +7,7 @@
 //   3. Auth redirect for /admin/* pages
 //   4. Add noindex to admin pages
 //
-// ⚠️ Edge-safe: only imports from lib/csrf-edge.ts
+// CSRF dependencies only use Web Crypto APIs.
 // ============================================================
 import { NextRequest, NextResponse } from "next/server";
 import {
@@ -48,7 +48,7 @@ function readCookie(cookieHeader: string, name: string): string | null {
   return cookieHeader.match(re)?.[1] ?? null;
 }
 
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const method = request.method.toUpperCase();
   const cookieHeader = request.headers.get("cookie") || "";

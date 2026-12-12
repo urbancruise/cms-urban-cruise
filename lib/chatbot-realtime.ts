@@ -34,7 +34,7 @@ export async function publishChatbotRealtimeEvent(
     return false;
   }
 
-  const baseUrl = process.env.CHATBOT_REALTIME_URL || "http://127.0.0.1:5002";
+  const baseUrl = process.env.CHATBOT_REALTIME_URL || "http://127.0.0.1:8002";
   try {
     const response = await fetch(`${baseUrl.replace(/\/$/, "")}/internal/publish`, {
       method: "POST",

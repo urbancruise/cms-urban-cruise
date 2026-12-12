@@ -19,7 +19,7 @@ export const metadata: Metadata = {
   title: "Urban Cruise - CMS Panel",
   description: "Manage your cruise bookings and listings",
   metadataBase: new URL(
-    process.env.WEBSITE_ORIGIN || "http://localhost:5000"
+    process.env.WEBSITE_ORIGIN || "http://localhost:8000"
   ),
   robots: { index: false, follow: false },
 };

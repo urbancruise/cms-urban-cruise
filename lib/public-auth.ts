@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import type { RowDataPacket } from "mysql2/promise";
 import pool from "@/lib/db";
+import { env } from "@/lib/env";
 
 interface ApiKeyRow extends RowDataPacket {
   id: number;
@@ -24,6 +25,10 @@ export async function requireApiKey(request: NextRequest): Promise<ApiKeyResult>
 
   if (!key) {
     return { ok: false, error: "Missing API key" };
+  }
+
+  if (env.PUBLIC_API_KEY && key === env.PUBLIC_API_KEY) {
+    return { ok: true, name: "Configured public key" };
   }
 
   try {
@@ -50,6 +55,31 @@ export async function requireApiKey(request: NextRequest): Promise<ApiKeyResult>
     console.error("[public-auth] DB error:", err);
     return { ok: false, error: "Auth unavailable" };
   }
+}
+
+export async function requireApiKeyOrWebsiteOrigin(
+  request: NextRequest
+): Promise<ApiKeyResult> {
+  if (
+    request.headers.has(PUBLIC_HEADER) ||
+    request.headers.has("authorization")
+  ) {
+    return requireApiKey(request);
+  }
+
+  const allowedOrigin = process.env.WEBSITE_ORIGIN;
+  const origin = request.headers.get("origin");
+  if (allowedOrigin && origin) {
+    try {
+      if (new URL(origin).origin === new URL(allowedOrigin).origin) {
+        return { ok: true, name: "Configured website origin" };
+      }
+    } catch {
+      return { ok: false, error: "Invalid website origin" };
+    }
+  }
+
+  return { ok: false, error: "Missing API key" };
 }
 
 export function withCors(
