@@ -55,7 +55,9 @@ export function AboutUsEditorModal({
   const [content, setContent] = useState<AboutPageContent>(
     () => initial?.content ?? EMPTY_CONTENT
   );
-  const [status, setStatus] = useState<Status>(initial?.status ?? "draft");
+  const [status, setStatus] = useState<Status>(
+    initial?.status ?? "published"
+  );
   const [activeSection, setActiveSection] = useState<string>("hero");
   const [error, setError] = useState("");
 
@@ -101,6 +103,9 @@ export function AboutUsEditorModal({
               <option value="published">Published</option>
               <option value="archived">Archived</option>
             </select>
+            <span className="text-xs text-slate-400">
+              Published changes appear on the website.
+            </span>
             <button
               type="button"
               onClick={onClose}

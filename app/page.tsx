@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import jwt from "jsonwebtoken";
+import { env } from "@/lib/env";
 
 export default async function Home() {
   const cookieStore = await cookies();
@@ -9,7 +10,7 @@ export default async function Home() {
   if (token) {
     let valid = false;
     try {
-      jwt.verify(token, process.env.JWT_SECRET || "fallback_secret");
+      jwt.verify(token, env.JWT_SECRET);
       valid = true;
     } catch {
       valid = false;

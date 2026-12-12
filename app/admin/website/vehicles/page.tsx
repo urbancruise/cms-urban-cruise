@@ -767,7 +767,7 @@ function VehicleEditor({
   });
 
   const [status, setStatus] = useState<VehicleStatus>(
-    normalizeVehicleStatus(initial?.status || "draft")
+    normalizeVehicleStatus(initial?.status || "published")
   );
 
   const [sortOrder, setSortOrder] = useState<number>(initial?.sort_order ?? 0);
@@ -831,6 +831,9 @@ function VehicleEditor({
               <option value="published">Published</option>
               <option value="archived">Archived</option>
             </select>
+            <p className="text-xs text-slate-400">
+              Published changes appear on the website immediately.
+            </p>
 
             <button
               onClick={onClose}

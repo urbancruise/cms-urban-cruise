@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import jwt from "jsonwebtoken";
 import pool from "@/lib/db";
+import { env } from "@/lib/env";
 
 export type AuthUser = {
   userId: number;
@@ -21,7 +22,7 @@ export async function requireWebsiteCityAccess(
   try {
     decoded = jwt.verify(
       token,
-      process.env.JWT_SECRET || "fallback_secret"
+      env.JWT_SECRET
     ) as AuthUser;
   } catch {
     throw { status: 401, message: "Invalid or expired session" };

@@ -7,6 +7,7 @@ import { logActivity } from "@/lib/activity";
 import { rateLimit } from "@/lib/rate-limit";
 import { parseBody, CityCreateSchema } from "@/lib/validators";
 import { revalidateWebsite } from "@/lib/revalidate";
+import { env } from "@/lib/env";
 import { WEBSITE_PAGE_PERMISSION_KEYS } from "@/lib/website-page-permissions";
 import { requirePermission } from "@/lib/auth-guard";
 import { respondError } from "@/lib/api-error";
@@ -44,7 +45,7 @@ async function requireAuth(request: NextRequest) {
 
   return jwt.verify(
     token,
-    process.env.JWT_SECRET || "fallback_secret"
+    env.JWT_SECRET
   ) as {
     userId: number;
     role: string;

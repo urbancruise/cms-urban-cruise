@@ -528,7 +528,7 @@ export default function WebsiteServicesPage() {
   const [activeSection, setActiveSection] = useState<string>("hero");
   const [draftStatus, setDraftStatus] = useState<
     "draft" | "published" | "archived"
-  >("draft");
+  >("published");
 
   const {
     data: citiesData,
@@ -844,7 +844,7 @@ export default function WebsiteServicesPage() {
     setError("");
     setDraftSections(entry.storedService?.sections ?? {});
     setActiveSection("hero");
-    setDraftStatus(entry.row?.status ?? "draft");
+    setDraftStatus(entry.row?.status ?? "published");
     setEditing(true);
   };
 
@@ -1187,6 +1187,9 @@ function ServiceEditor({
             <option value="published">Published</option>
             <option value="archived">Archived</option>
           </select>
+          <p className="text-xs text-slate-400">
+            Published changes appear on the website immediately.
+          </p>
         </header>
 
         <div className="flex flex-col gap-3 border-b border-slate-200 bg-slate-50 px-6 py-4 sm:flex-row sm:items-center">

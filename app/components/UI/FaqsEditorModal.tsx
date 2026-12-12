@@ -118,7 +118,7 @@ export function FaqsEditorModal({
     () => initial?.content ?? EMPTY_CONTENT
   );
   const [status, setStatus] = useState<FaqsStatus>(
-    () => initial?.status ?? "draft"
+    () => initial?.status ?? "published"
   );
   const [activeSection, setActiveSection] = useState<string>("hero");
   const [error, setError] = useState("");
@@ -177,6 +177,9 @@ export function FaqsEditorModal({
               <option value="published">Published</option>
               <option value="archived">Archived</option>
             </select>
+            <span className="text-xs text-slate-400">
+              Published changes appear on the website.
+            </span>
             <button
               type="button"
               onClick={onClose}

@@ -6,6 +6,7 @@ import pool from "@/lib/db";
 import { logActivity } from "@/lib/activity";
 import { rateLimit } from "@/lib/rate-limit";
 import { revalidateWebsite } from "@/lib/revalidate";
+import { env } from "@/lib/env";
 
 interface PermissionRow extends RowDataPacket {
   permissions: string | string[] | null;
@@ -32,7 +33,7 @@ async function requireAuth(request: NextRequest) {
   const token = request.cookies.get("token")?.value;
   if (!token) throw { status: 401, message: "Not authenticated" };
 
-  return jwt.verify(token, process.env.JWT_SECRET || "fallback_secret") as {
+  return jwt.verify(token, env.JWT_SECRET) as {
     userId: number;
     role: string;
     roles?: string[];

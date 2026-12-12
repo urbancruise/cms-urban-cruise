@@ -172,7 +172,7 @@ export default function WebsiteOfferPopupPage() {
   const status =
     statusDraft?.cityId === activeCityId
       ? statusDraft.status
-      : (record?.status ?? "draft");
+      : (record?.status ?? "published");
 
   const selectCity = (cityId: number) => {
     setSelectedCityId(cityId);
@@ -559,6 +559,9 @@ export default function WebsiteOfferPopupPage() {
                       <option value="draft">Draft</option>
                       <option value="published">Published</option>
                     </select>
+                    <p className="mt-1 text-xs text-slate-400">
+                      Published offers appear on the website immediately.
+                    </p>
                   </label>
                 </div>
 

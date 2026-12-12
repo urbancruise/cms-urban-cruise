@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import type { RowDataPacket } from "mysql2/promise";
 import jwt from "jsonwebtoken";
 import pool from "@/lib/db";
+import { env } from "@/lib/env";
 import { rateLimit } from "@/lib/rate-limit";
 
 interface MonthlyCountRow extends RowDataPacket {
@@ -35,7 +36,7 @@ interface CityDistributionRow extends RowDataPacket {
 async function requireAuth(request: NextRequest) {
   const token = request.cookies.get("token")?.value;
   if (!token) throw { status: 401, message: "Not authenticated" };
-  return jwt.verify(token, process.env.JWT_SECRET || "fallback_secret") as {
+  return jwt.verify(token, env.JWT_SECRET) as {
     userId: number;
     role: string;
   };

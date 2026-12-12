@@ -8,6 +8,7 @@ import {
   CLOUDINARY_FOLDERS,
 } from "@/lib/cloudinary";
 import { rateLimit } from "@/lib/rate-limit";
+import { env } from "@/lib/env";
 
 // 300 KB max
 const MAX_FILE_SIZE = 300 * 1024;
@@ -17,7 +18,7 @@ async function requireAuth(request: NextRequest) {
   const token = request.cookies.get("token")?.value;
   if (!token) throw { status: 401, message: "Not authenticated" };
 
-  return jwt.verify(token, process.env.JWT_SECRET || "fallback_secret") as {
+  return jwt.verify(token, env.JWT_SECRET) as {
     userId: number;
     role: string;
     username?: string;
