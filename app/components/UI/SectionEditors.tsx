@@ -1039,7 +1039,7 @@ export function FormEditor({
   //                   placeholder="4 Seater"
   //                 />
   //               </Field>
-  //               <Field label="Price (₹/day)">
+  //               <Field label="Price (₹/km)">
   //                 <input
   //                   type="text"
   //                   value={item.price || ""}
@@ -1206,7 +1206,7 @@ export function FormEditor({
                     placeholder="4 Seats"
                   />
                 </Field>
-                <Field label="Price (₹/day)">
+                <Field label="Price (₹/km)">
                   <input
                     type="text"
                     value={item.price || ""}
