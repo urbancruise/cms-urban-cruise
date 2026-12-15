@@ -1146,7 +1146,7 @@ export function FormEditor({
             <div className="space-y-4 p-4 rounded-xl border border-slate-200 bg-slate-50/50">
               {/* Row: type + name */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <Field label="Type (internal)">
+                <Field label="Category">
                   <input
                     type="text"
                     value={item.type || ""}
