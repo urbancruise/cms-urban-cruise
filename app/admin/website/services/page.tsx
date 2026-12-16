@@ -115,10 +115,16 @@ interface Resort {
   name: string;
   type: string;
   distance: string;
-  images: string[];
+  images: (string | ResortImage)[];
   tags: string[];
   price: string;
   category: string;
+}
+
+interface ResortImage {
+  url: string;
+  alt: string;
+  publicId?: string;
 }
 
 interface TouristAttraction {
@@ -158,7 +164,13 @@ interface DoDhamTourCard {
   name: string;
   place: string;
   description: TourPackageDescription[];
-  images: string[];
+  images: (string | DoDhamTourImage)[];
+}
+
+interface DoDhamTourImage {
+  url: string;
+  alt: string;
+  publicId?: string;
 }
 
 interface PilgrimagePlace {
@@ -1720,6 +1732,12 @@ function ServiceSectionEditor({
           scope="general"
           aspect="16 / 9"
         />
+        <TextInput
+          label="Image Alt Text"
+          value={readText(section.imageAlt)}
+          onChange={(imageAlt) => update("imageAlt", imageAlt)}
+          placeholder="Describe this service image"
+        />
         <RichList<string>
           label="Paragraphs"
           items={paragraphs}
@@ -2176,18 +2194,38 @@ function ServiceSectionEditor({
                   }
                 />
               </div>
-              <RichList<string>
-                label="Image URLs"
-                items={resort.images}
+              <RichList<ResortImage>
+                label="Images"
+                items={resort.images.map((image) =>
+                  typeof image === "string"
+                    ? { url: image, alt: "", publicId: "" }
+                    : image,
+                )}
                 onChange={(images) => updateResort({ ...resort, images })}
-                emptyItem=""
+                emptyItem={{ url: "", alt: "", publicId: "" }}
                 renderItem={(image, updateImage) => (
-                  <TextInput
-                    label="Image URL"
-                    value={image}
-                    onChange={updateImage}
-                    placeholder="https://..."
-                  />
+                  <div className="space-y-3">
+                    <ImageUpload
+                      label="Upload Image"
+                      value={image.url || null}
+                      publicId={image.publicId || null}
+                      onChange={(url, publicId) =>
+                        updateImage({
+                          ...image,
+                          url: url || "",
+                          publicId: publicId || "",
+                        })
+                      }
+                      scope="general"
+                      aspect="16 / 10"
+                    />
+                    <TextInput
+                      label="Image Alt Text"
+                      value={image.alt}
+                      onChange={(alt) => updateImage({ ...image, alt })}
+                      placeholder="Describe this resort image"
+                    />
+                  </div>
                 )}
               />
             </div>
@@ -2819,18 +2857,39 @@ function DoDhamCardSectionEditor({
                 </div>
               )}
             />
-            <RichList<string>
-              label="Card Image URLs"
-              items={readArray<string>(card.images)}
+            <RichList<DoDhamTourImage>
+              label="Card Images"
+              items={readArray<string | DoDhamTourImage>(card.images).map(
+                (image) =>
+                  typeof image === "string"
+                    ? { url: image, alt: "", publicId: "" }
+                    : image,
+              )}
               onChange={(images) => updateCard({ ...card, images })}
-              emptyItem=""
+              emptyItem={{ url: "", alt: "", publicId: "" }}
               renderItem={(image, updateImage) => (
-                <TextInput
-                  label="Image URL"
-                  value={readText(image)}
-                  onChange={updateImage}
-                  placeholder="https://..."
-                />
+                <div className="space-y-3">
+                  <ImageUpload
+                    label="Upload Image"
+                    value={image.url || null}
+                    publicId={image.publicId || null}
+                    onChange={(url, publicId) =>
+                      updateImage({
+                        ...image,
+                        url: url || "",
+                        publicId: publicId || "",
+                      })
+                    }
+                    scope="general"
+                    aspect="16 / 10"
+                  />
+                  <TextInput
+                    label="Image Alt Text"
+                    value={image.alt}
+                    onChange={(alt) => updateImage({ ...image, alt })}
+                    placeholder={`Describe ${readText(card.name, "this package")} image`}
+                  />
+                </div>
               )}
             />
           </div>

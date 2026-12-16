@@ -635,6 +635,10 @@ export function FormEditor({
             aspect="16 / 9"
           />
         </Field>
+        <ImageAltTextField
+          value={value.imageAlt}
+          onChange={(imageAlt) => set("imageAlt", imageAlt)}
+        />
 
         <RichList<string>
           label="Paragraphs"
@@ -1608,16 +1612,6 @@ export function FormEditor({
           />
         </Field>
 
-        <Field label="Load More Button Label">
-          <input
-            type="text"
-            value={value.loadMoreLabel || ""}
-            onChange={(e) => set("loadMoreLabel", e.target.value)}
-            className={inputCls}
-            placeholder="Load More Vehicles"
-          />
-        </Field>
-
         <RichList<{
           title: string;
           seats: string;
@@ -2313,6 +2307,7 @@ export function FormEditor({
         <RichList<{
           name: string;
           state: string;
+          description?: string;
           href: string;
           image: string;
           imagePublicId: string;
@@ -2323,6 +2318,7 @@ export function FormEditor({
           emptyItem={{
             name: "",
             state: "",
+            description: "",
             href: "",
             image: "",
             imagePublicId: "",
@@ -2349,6 +2345,17 @@ export function FormEditor({
                   />
                 </Field>
               </div>
+              <Field label="City Description">
+                <textarea
+                  rows={3}
+                  value={item.description || ""}
+                  onChange={(e) =>
+                    update({ ...item, description: e.target.value })
+                  }
+                  className={inputCls}
+                  placeholder="Describe the services available in this city."
+                />
+              </Field>
               <Field label="City Link (optional)">
                 <input
                   type="text"
@@ -2757,6 +2764,7 @@ export function FormEditor({
           name: string;
           location: string;
           message: string;
+          link?: string;
           rating: number;
           avatar: string;
           avatarPublicId: string;
@@ -2771,6 +2779,7 @@ export function FormEditor({
             name: "",
             location: "",
             message: "",
+            link: "",
             rating: 5,
             avatar: "",
             avatarPublicId: "",
@@ -2855,6 +2864,21 @@ export function FormEditor({
                   </Field>
                 </div>
               </div>
+
+              <Field label="Read More Link">
+                <input
+                  type="text"
+                  value={item.link || ""}
+                  onChange={(e) =>
+                    update({ ...item, link: e.target.value })
+                  }
+                  className={inputCls}
+                  placeholder="/delhi/testimonials or https://example.com"
+                />
+                <p className="mt-1 text-[11px] text-slate-400">
+                  Read more opens this link in a new tab.
+                </p>
+              </Field>
 
               <Field label="Avatar">
                 <ImageUpload
@@ -3186,6 +3210,27 @@ export function FormEditor({
           />
         </Field>
 
+        <Field label="FAQ Illustration">
+          <ImageUpload
+            value={value.image || null}
+            publicId={value.imagePublicId || null}
+            onChange={(url, publicId) =>
+              onChange({
+                ...value,
+                image: url || "",
+                imagePublicId: publicId || "",
+              })
+            }
+            scope="general"
+            aspect="16 / 9"
+            hint="JPG, PNG, WEBP · Max 300 KB"
+          />
+        </Field>
+        <ImageAltTextField
+          value={value.imageAlt}
+          onChange={(altText) => set("imageAlt", altText)}
+        />
+
         <RichList<{
           number: string;
           question: string;
@@ -3289,6 +3334,7 @@ export function FormEditor({
         <RichList<{
           name: string;
           state: string;
+          description?: string;
           image: string;
           imagePublicId: string;
           imageAlt?: string;
@@ -3299,6 +3345,7 @@ export function FormEditor({
           emptyItem={{
             name: "",
             state: "",
+            description: "",
             image: "",
             imagePublicId: "",
             imageAlt: "",
@@ -3329,6 +3376,17 @@ export function FormEditor({
                   />
                 </Field>
               </div>
+              <Field label="City Description">
+                <textarea
+                  rows={3}
+                  value={item.description || ""}
+                  onChange={(e) =>
+                    update({ ...item, description: e.target.value })
+                  }
+                  className={inputCls}
+                  placeholder="Describe Urban Cruise vehicle rental services in this city."
+                />
+              </Field>
               <Field label="City Image">
                 <ImageUpload
                   value={item.image || null}

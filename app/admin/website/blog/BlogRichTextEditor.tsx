@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
+import { TableKit } from "@tiptap/extension-table";
 import Highlight from "@tiptap/extension-highlight";
 import ImageExtension from "@tiptap/extension-image";
 import Subscript from "@tiptap/extension-subscript";
@@ -20,11 +21,15 @@ import {
   MdFormatListNumbered,
   MdFormatStrikethrough,
   MdFormatUnderlined,
+  MdAdd,
+  MdDeleteOutline,
   MdImage,
   MdLink,
+  MdRemove,
   MdRedo,
   MdSubscript,
   MdSuperscript,
+  MdTableChart,
   MdUndo,
   MdCode,
 } from "react-icons/md";
@@ -84,6 +89,7 @@ export default function BlogRichTextEditor({
           HTMLAttributes: { rel: "noopener noreferrer nofollow" },
         },
       }),
+      TableKit,
       Highlight,
       ImageExtension.configure({
         allowBase64: false,
@@ -98,7 +104,7 @@ export default function BlogRichTextEditor({
     editorProps: {
       attributes: {
         class:
-          "min-h-[220px] px-4 py-3 text-sm text-slate-800 outline-none [&_p]:my-2 [&_h2]:my-3 [&_h2]:text-xl [&_h2]:font-bold [&_h3]:my-3 [&_h3]:text-lg [&_h3]:font-semibold [&_h4]:my-2 [&_h4]:font-semibold [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-6 [&_blockquote]:my-3 [&_blockquote]:border-l-4 [&_blockquote]:border-slate-300 [&_blockquote]:pl-4 [&_blockquote]:italic [&_pre]:my-3 [&_pre]:overflow-x-auto [&_pre]:rounded [&_pre]:bg-slate-100 [&_pre]:p-3 [&_code]:rounded [&_code]:bg-slate-100 [&_code]:px-1 [&_a]:text-teal-700 [&_a]:underline [&_mark]:bg-yellow-200",
+          "min-h-[220px] px-4 py-3 text-sm text-slate-800 outline-none [&_p]:my-2 [&_h2]:my-3 [&_h2]:text-xl [&_h2]:font-bold [&_h3]:my-3 [&_h3]:text-lg [&_h3]:font-semibold [&_h4]:my-2 [&_h4]:font-semibold [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-6 [&_blockquote]:my-3 [&_blockquote]:border-l-4 [&_blockquote]:border-slate-300 [&_blockquote]:pl-4 [&_blockquote]:italic [&_pre]:my-3 [&_pre]:overflow-x-auto [&_pre]:rounded [&_pre]:bg-slate-100 [&_pre]:p-3 [&_code]:rounded [&_code]:bg-slate-100 [&_code]:px-1 [&_a]:text-teal-700 [&_a]:underline [&_mark]:bg-yellow-200 [&_table]:my-3 [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:border-slate-300 [&_th]:bg-slate-50 [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_td]:border [&_td]:border-slate-300 [&_td]:px-2 [&_td]:py-1",
       },
     },
   });
@@ -199,6 +205,63 @@ export default function BlogRichTextEditor({
         >
           <MdFormatListNumbered className="h-5 w-5" />
         </ToolbarButton>
+        <ToolbarButton
+          label="Insert table"
+          onClick={() =>
+            editor
+              .chain()
+              .focus()
+              .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
+              .run()
+          }
+        >
+          <MdTableChart className="h-5 w-5" />
+          <span className="ml-1 text-xs">Table</span>
+        </ToolbarButton>
+        {editor.isActive("table") && (
+          <>
+            <ToolbarButton
+              label="Add row below"
+              disabled={!editor.can().addRowAfter()}
+              onClick={() => editor.chain().focus().addRowAfter().run()}
+            >
+              <MdAdd className="h-4 w-4" />
+              <span className="ml-1 text-xs">Row</span>
+            </ToolbarButton>
+            <ToolbarButton
+              label="Delete row"
+              disabled={!editor.can().deleteRow()}
+              onClick={() => editor.chain().focus().deleteRow().run()}
+            >
+              <MdRemove className="h-4 w-4" />
+              <span className="ml-1 text-xs">Row</span>
+            </ToolbarButton>
+            <ToolbarButton
+              label="Add column after"
+              disabled={!editor.can().addColumnAfter()}
+              onClick={() => editor.chain().focus().addColumnAfter().run()}
+            >
+              <MdAdd className="h-4 w-4" />
+              <span className="ml-1 text-xs">Column</span>
+            </ToolbarButton>
+            <ToolbarButton
+              label="Delete column"
+              disabled={!editor.can().deleteColumn()}
+              onClick={() => editor.chain().focus().deleteColumn().run()}
+            >
+              <MdRemove className="h-4 w-4" />
+              <span className="ml-1 text-xs">Column</span>
+            </ToolbarButton>
+            <ToolbarButton
+              label="Delete table"
+              disabled={!editor.can().deleteTable()}
+              onClick={() => editor.chain().focus().deleteTable().run()}
+            >
+              <MdDeleteOutline className="h-4 w-4" />
+              <span className="ml-1 text-xs">Table</span>
+            </ToolbarButton>
+          </>
+        )}
         <span className="mx-1 h-5 border-l border-slate-300" />
         <ToolbarButton
           label="Bold"
