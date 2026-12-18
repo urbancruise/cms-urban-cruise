@@ -22,11 +22,12 @@ interface CityRow extends RowDataPacket {
   name: string;
 }
 
-export async function OPTIONS() {
+export async function OPTIONS(request: NextRequest) {
   return withCors(
     new NextResponse(null, { status: 204 }),
     corsMethods,
-    "x-api-key, authorization, content-type, x-quote-token"
+    "x-api-key, authorization, content-type, x-quote-token",
+    request
   );
 }
 
@@ -37,14 +38,16 @@ export async function PUT(
   try {
     const rl = rateLimit(request, { windowMs: 60_000, max: 20 });
     if (!rl.ok) {
-      return withCors(rl.response!, corsMethods);
+      return withCors(rl.response!, corsMethods, undefined, request);
     }
 
     const auth = await requireApiKeyOrWebsiteOrigin(request);
     if (!auth.ok) {
       return withCors(
         NextResponse.json({ error: auth.error }, { status: 401 }),
-        corsMethods
+        corsMethods,
+        undefined,
+        request
       );
     }
 
@@ -53,7 +56,9 @@ export async function PUT(
     if (!Number.isSafeInteger(quoteId) || quoteId <= 0) {
       return withCors(
         NextResponse.json({ error: "Invalid quote ID" }, { status: 400 }),
-        corsMethods
+        corsMethods,
+        undefined,
+        request
       );
     }
 
@@ -61,7 +66,9 @@ export async function PUT(
     if (!quoteToken || quoteToken.length > 128) {
       return withCors(
         NextResponse.json({ error: "Invalid quote token" }, { status: 401 }),
-        corsMethods
+        corsMethods,
+        undefined,
+        request
       );
     }
 
@@ -71,7 +78,9 @@ export async function PUT(
     } catch {
       return withCors(
         NextResponse.json({ error: "Invalid JSON body" }, { status: 400 }),
-        corsMethods
+        corsMethods,
+        undefined,
+        request
       );
     }
 
@@ -82,7 +91,9 @@ export async function PUT(
           { error: parsed.error.issues[0]?.message || "Invalid quote details" },
           { status: 400 }
         ),
-        corsMethods
+        corsMethods,
+        undefined,
+        request
       );
     }
 
@@ -104,7 +115,9 @@ export async function PUT(
             { error: "Could not determine an active city from the quote page URL" },
             { status: 400 }
           ),
-          corsMethods
+          corsMethods,
+          undefined,
+          request
         );
       }
       city = pageCity || city;
@@ -146,7 +159,9 @@ export async function PUT(
             { error: "Quote not found, already submitted, or token is invalid" },
             { status: 404 }
           ),
-          corsMethods
+          corsMethods,
+          undefined,
+          request
         );
       }
 
@@ -167,13 +182,17 @@ export async function PUT(
     const [rows] = await pool.query<QuoteRow[]>(quoteSelect, [quoteId]);
     return withCors(
       NextResponse.json({ success: true, quote: rows[0] }),
-      corsMethods
+      corsMethods,
+      undefined,
+      request
     );
   } catch (error) {
     console.error("[public/quotes] submit error:", error);
     return withCors(
       NextResponse.json({ error: "Internal server error" }, { status: 500 }),
-      corsMethods
+      corsMethods,
+      undefined,
+      request
     );
   }
 }

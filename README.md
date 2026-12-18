@@ -309,6 +309,12 @@ the website server environment. Keep this secret server-only; do not use a
 website's local origin, such as `http://localhost:3000`, and restart both apps
 after changing the environment.
 
+For local development, set `WEBSITE_ORIGIN` to the website's local origin, such as
+`http://localhost:3000`. To allow additional browser origins (for example, production and sandbox),
+set `WEBSITE_ORIGINS` to a comma-separated list of exact origins with no paths, such as
+`https://www.urbancruise.in,https://sandbox.urbancruise.in`. Restart the CMS after changing either
+variable.
+
 ## Get a Quote API
 
 Run the `quote_requests` section in `database.sql` to create the table before
