@@ -1406,6 +1406,7 @@ export function FormEditor({
                   label="Cards"
                   items={tab.cards || []}
                   onChange={(cards) => updateTab({ ...tab, cards })}
+                  reorderable
                   emptyItem={{
                     image: "",
                     imagePublicId: "",
