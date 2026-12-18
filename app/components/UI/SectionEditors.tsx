@@ -1,6 +1,11 @@
 "use client";
 
-import { MdOutlineAdd, MdOutlineRemove } from "react-icons/md";
+import { useState } from "react";
+import {
+  MdDragIndicator,
+  MdOutlineAdd,
+  MdOutlineRemove,
+} from "react-icons/md";
 import RichEditor from "./RichEditor";
 import ImageUpload from "./ImageUpload";
 import ImageList from "./ImageList";
@@ -1128,6 +1133,7 @@ export function FormEditor({
           label="Vehicles"
           items={value.vehicles || []}
           onChange={(items) => set("vehicles", items)}
+          reorderable
           emptyItem={{
             type: "",
             name: "",
@@ -1400,6 +1406,7 @@ export function FormEditor({
                   label="Cards"
                   items={tab.cards || []}
                   onChange={(cards) => updateTab({ ...tab, cards })}
+                  reorderable
                   emptyItem={{
                     image: "",
                     imagePublicId: "",
@@ -3840,6 +3847,7 @@ export function RichList<T>({
   onChange,
   renderItem,
   emptyItem,
+  reorderable = false,
 }: {
   label: string;
   items: T[];
@@ -3850,7 +3858,10 @@ export function RichList<T>({
     remove: () => void
   ) => React.ReactNode;
   emptyItem: T;
+  reorderable?: boolean;
 }) {
+  const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
+
   const add = () => {
     onChange([...items, JSON.parse(JSON.stringify(emptyItem))]);
   };
@@ -3863,6 +3874,16 @@ export function RichList<T>({
 
   const remove = (index: number) => {
     onChange(items.filter((_, i) => i !== index));
+  };
+
+  const reorder = (fromIndex: number, toIndex: number) => {
+    if (fromIndex === toIndex) return;
+
+    const reordered = [...items];
+    const [item] = reordered.splice(fromIndex, 1);
+    if (item === undefined) return;
+    reordered.splice(toIndex, 0, item);
+    onChange(reordered);
   };
 
   return (
@@ -3897,7 +3918,54 @@ export function RichList<T>({
         </p>
       ) : (
         items.map((item, i) => (
-          <div key={i} className="relative">
+          <div
+            key={i}
+            className={`relative transition-opacity ${
+              draggedIndex === i ? "opacity-50" : ""
+            }`}
+            onDragOver={
+              reorderable
+                ? (event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    event.dataTransfer.dropEffect = "move";
+                  }
+                : undefined
+            }
+            onDrop={
+              reorderable
+                ? (event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    if (
+                      draggedIndex !== null &&
+                      draggedIndex >= 0 &&
+                      draggedIndex < items.length
+                    ) {
+                      reorder(draggedIndex, i);
+                    }
+                    setDraggedIndex(null);
+                  }
+                : undefined
+            }
+          >
+            {reorderable && (
+              <button
+                type="button"
+                draggable
+                onDragStart={(event) => {
+                  event.dataTransfer.effectAllowed = "move";
+                  event.dataTransfer.setData("text/plain", String(i));
+                  setDraggedIndex(i);
+                }}
+                onDragEnd={() => setDraggedIndex(null)}
+                className="absolute -top-2 -left-2 z-10 w-6 h-6 rounded-full bg-white border border-slate-200 text-slate-500 hover:text-teal-600 flex items-center justify-center shadow-md cursor-grab active:cursor-grabbing"
+                title="Drag to reorder"
+                aria-label={`Drag item ${i + 1} to reorder`}
+              >
+                <MdDragIndicator className="w-4 h-4" />
+              </button>
+            )}
             <button
               type="button"
               onClick={() => remove(i)}
