@@ -39,19 +39,27 @@ const OfferPopupContentSchema = z.object({
   leftImageUrl: OfferImageUrlSchema.nullable().optional(),
 });
 
-export async function OPTIONS() {
-  return withCors(new NextResponse(null, { status: 204 }));
+export async function OPTIONS(request: NextRequest) {
+  return withCors(
+    new NextResponse(null, { status: 204 }),
+    "GET, OPTIONS",
+    undefined,
+    request
+  );
 }
 
 export async function GET(request: NextRequest) {
   try {
     const rl = rateLimit(request, { windowMs: 60_000, max: 300 });
-    if (!rl.ok) return withCors(rl.response!);
+    if (!rl.ok) return withCors(rl.response!, "GET, OPTIONS", undefined, request);
 
     const auth = await requireApiKeyOrWebsiteOrigin(request);
     if (!auth.ok) {
       return withCors(
-        NextResponse.json({ error: auth.error }, { status: 401 })
+        NextResponse.json({ error: auth.error }, { status: 401 }),
+        "GET, OPTIONS",
+        undefined,
+        request
       );
     }
 
@@ -64,7 +72,10 @@ export async function GET(request: NextRequest) {
         NextResponse.json(
           { error: "Query param 'city' is required" },
           { status: 400 }
-        )
+        ),
+        "GET, OPTIONS",
+        undefined,
+        request
       );
     }
 
@@ -81,7 +92,10 @@ export async function GET(request: NextRequest) {
         NextResponse.json(
           { error: `City '${citySlug}' not found or inactive` },
           { status: 404 }
-        )
+        ),
+        "GET, OPTIONS",
+        undefined,
+        request
       );
     }
 
@@ -123,7 +137,10 @@ export async function GET(request: NextRequest) {
         NextResponse.json(
           { error: `No published offer found for '${citySlug}' or Global` },
           { status: 404 }
-        )
+        ),
+        "GET, OPTIONS",
+        undefined,
+        request
       );
     }
 
@@ -138,7 +155,10 @@ export async function GET(request: NextRequest) {
         issues: content.error.issues,
       });
       return withCors(
-        NextResponse.json({ error: "Published offer content is invalid" }, { status: 500 })
+        NextResponse.json({ error: "Published offer content is invalid" }, { status: 500 }),
+        "GET, OPTIONS",
+        undefined,
+        request
       );
     }
 
@@ -154,12 +174,18 @@ export async function GET(request: NextRequest) {
           updatedAt: record.updated_at,
         },
         { headers: { "Cache-Control": "no-store" } }
-      )
+      ),
+      "GET, OPTIONS",
+      undefined,
+      request
     );
   } catch (error) {
     console.error("[public/offer-popup] error:", error);
     return withCors(
-      NextResponse.json({ error: "Internal server error" }, { status: 500 })
+      NextResponse.json({ error: "Internal server error" }, { status: 500 }),
+      "GET, OPTIONS",
+      undefined,
+      request
     );
   }
 }

@@ -12,11 +12,12 @@ interface CityRow extends RowDataPacket {
   name: string;
 }
 
-export async function OPTIONS() {
+export async function OPTIONS(request: NextRequest) {
   return withCors(
     new NextResponse(null, { status: 204 }),
     corsMethods,
-    "x-api-key, authorization, content-type"
+    "x-api-key, authorization, content-type",
+    request
   );
 }
 
@@ -24,14 +25,16 @@ export async function POST(request: NextRequest) {
   try {
     const rl = rateLimit(request, { windowMs: 60_000, max: 20 });
     if (!rl.ok) {
-      return withCors(rl.response!, corsMethods);
+      return withCors(rl.response!, corsMethods, undefined, request);
     }
 
     const auth = await requireApiKeyOrWebsiteOrigin(request);
     if (!auth.ok) {
       return withCors(
         NextResponse.json({ error: auth.error }, { status: 401 }),
-        corsMethods
+        corsMethods,
+        undefined,
+        request
       );
     }
 
@@ -41,7 +44,9 @@ export async function POST(request: NextRequest) {
     } catch {
       return withCors(
         NextResponse.json({ error: "Invalid JSON body" }, { status: 400 }),
-        corsMethods
+        corsMethods,
+        undefined,
+        request
       );
     }
 
@@ -52,7 +57,9 @@ export async function POST(request: NextRequest) {
           { error: parsed.error.issues[0]?.message || "Invalid quote contact" },
           { status: 400 }
         ),
-        corsMethods
+        corsMethods,
+        undefined,
+        request
       );
     }
 
@@ -74,7 +81,9 @@ export async function POST(request: NextRequest) {
             { error: "Could not determine an active city from the quote page URL" },
             { status: 400 }
           ),
-          corsMethods
+          corsMethods,
+          undefined,
+          request
         );
       }
       city = pageCity || city;
@@ -114,13 +123,17 @@ export async function POST(request: NextRequest) {
         },
         { status: 201 }
       ),
-      corsMethods
+      corsMethods,
+      undefined,
+      request
     );
   } catch (error) {
     console.error("[public/quotes] create error:", error);
     return withCors(
       NextResponse.json({ error: "Internal server error" }, { status: 500 }),
-      corsMethods
+      corsMethods,
+      undefined,
+      request
     );
   }
 }

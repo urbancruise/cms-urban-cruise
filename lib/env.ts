@@ -45,5 +45,6 @@ export const env = {
   // Public API
   PUBLIC_API_KEY: optionalEnv("PUBLIC_API_KEY", ""),
   WEBSITE_ORIGIN: optionalEnv("WEBSITE_ORIGIN", "http://localhost:3000"),
+  WEBSITE_ORIGINS: optionalEnv("WEBSITE_ORIGINS", ""),
   REVALIDATE_SECRET: optionalEnv("REVALIDATE_SECRET", ""),
 } as const;

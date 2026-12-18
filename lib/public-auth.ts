@@ -10,6 +10,21 @@ interface ApiKeyRow extends RowDataPacket {
 
 const PUBLIC_HEADER = "x-api-key";
 
+const allowedWebsiteOrigins = new Set(
+  [env.WEBSITE_ORIGIN, ...env.WEBSITE_ORIGINS.split(",")]
+    .map((origin) => origin.trim())
+    .filter(Boolean)
+    .map((origin) => {
+      const url = new URL(origin);
+      if (url.pathname !== "/" || url.search || url.hash) {
+        throw new Error(
+          "[env] WEBSITE_ORIGIN and WEBSITE_ORIGINS must contain origins only."
+        );
+      }
+      return url.origin;
+    })
+);
+
 export type ApiKeyResult =
   | { ok: true; name: string }
   | { ok: false; error: string };
@@ -67,30 +82,38 @@ export async function requireApiKeyOrWebsiteOrigin(
     return requireApiKey(request);
   }
 
-  const allowedOrigin = process.env.WEBSITE_ORIGIN;
   const origin = request.headers.get("origin");
-  if (allowedOrigin && origin) {
-    try {
-      if (new URL(origin).origin === new URL(allowedOrigin).origin) {
-        return { ok: true, name: "Configured website origin" };
-      }
-    } catch {
-      return { ok: false, error: "Invalid website origin" };
-    }
+  if (origin && isAllowedWebsiteOrigin(origin)) {
+    return { ok: true, name: "Configured website origin" };
   }
 
   return { ok: false, error: "Missing API key" };
 }
 
+function isAllowedWebsiteOrigin(origin: string): boolean {
+  try {
+    return allowedWebsiteOrigins.has(new URL(origin).origin);
+  } catch {
+    return false;
+  }
+}
+
 export function withCors(
   res: Response,
   methods = "GET, OPTIONS",
-  headers = "x-api-key, authorization, content-type"
+  headers = "x-api-key, authorization, content-type",
+  request?: NextRequest
 ): Response {
-  res.headers.set(
-    "Access-Control-Allow-Origin",
-    process.env.WEBSITE_ORIGIN || "*"
-  );
+  const origin = request?.headers.get("origin");
+  if (origin && isAllowedWebsiteOrigin(origin)) {
+    res.headers.set("Access-Control-Allow-Origin", new URL(origin).origin);
+  } else if (!request) {
+    res.headers.set("Access-Control-Allow-Origin", env.WEBSITE_ORIGIN);
+  }
+  const vary = res.headers.get("Vary");
+  if (!vary?.split(",").some((value) => value.trim().toLowerCase() === "origin")) {
+    res.headers.set("Vary", vary ? `${vary}, Origin` : "Origin");
+  }
   res.headers.set("Access-Control-Allow-Methods", methods);
   res.headers.set("Access-Control-Allow-Headers", headers);
   return res;
