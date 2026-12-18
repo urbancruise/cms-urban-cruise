@@ -105,24 +105,11 @@ export default function ImageList({
     [items, onChange, scope, maxImages]
   );
 
-  const handleRemove = async (index: number) => {
+  const handleRemove = (index: number) => {
     const target = items[index];
     if (!target) return;
 
     if (!confirm("Remove this image?")) return;
-
-    try {
-      const params = new URLSearchParams();
-      if (target.publicId) params.set("publicId", target.publicId);
-      else params.set("url", target.url);
-
-      // ✅ CSRF-aware
-      await api(`/api/upload/website-image?${params.toString()}`, {
-        method: "DELETE",
-      });
-    } catch {
-      // ignore — still remove from UI
-    }
 
     const next = items.filter((_, i) => i !== index);
     onChange(next);

@@ -8,7 +8,6 @@ import { rateLimit } from "@/lib/rate-limit";
 import { parseBody, CityUpdateSchema } from "@/lib/validators";
 import { revalidateWebsite } from "@/lib/revalidate";
 import { env } from "@/lib/env";
-import { deleteImage } from "@/lib/cloudinary";
 import { requirePermission } from "@/lib/auth-guard";
 import { respondError } from "@/lib/api-error";
 import type { RowDataPacket } from "mysql2/promise";
@@ -312,15 +311,6 @@ export async function PUT(
     if (image_url !== undefined) {
       fields.push("image_url = ?");
       values.push(norm(image_url));
-
-      // Clean up old Cloudinary asset if replaced with a different one
-      if (
-        image_url &&
-        existing.image_public_id &&
-        existing.image_public_id !== image_public_id
-      ) {
-        deleteImage(existing.image_public_id).catch(() => {});
-      }
     }
     if (image_public_id !== undefined) {
       fields.push("image_public_id = ?");
@@ -453,11 +443,6 @@ export async function DELETE(
         },
         { status: 400 }
       );
-    }
-
-    // Clean up Cloudinary image
-    if (city.image_public_id) {
-      deleteImage(city.image_public_id).catch(() => {});
     }
 
     await pool.query("DELETE FROM cities WHERE id = ?", [cityId]);

@@ -3,8 +3,6 @@ import { NextRequest, NextResponse } from "next/server";
 import jwt from "jsonwebtoken";
 import {
   uploadImage,
-  deleteImage,
-  extractPublicId,
   CLOUDINARY_FOLDERS,
 } from "@/lib/cloudinary";
 import { rateLimit } from "@/lib/rate-limit";
@@ -37,7 +35,6 @@ export async function POST(request: NextRequest) {
 
     const formData = await request.formData();
     const file = formData.get("file") as File | null;
-    const oldPublicId = formData.get("oldPublicId") as string | null;
     const scope = (formData.get("scope") as string) || "general";
     // scope: 'hero' | 'about' | 'vehicle' | 'partner' | 'editor' | 'general'
 
@@ -82,15 +79,11 @@ export async function POST(request: NextRequest) {
     // Do NOT apply a fixed crop/size transformation
     // (image dimensions vary widely across website content).
     // Just compress and auto-convert.
+    // Keep replaced assets available to static website exports until redeployed.
     const result = await uploadImage(buffer, {
       folder,
       transformation: [{ quality: "auto:good", fetch_format: "auto" }],
     });
-
-    // Clean up old image if replacing
-    if (oldPublicId) {
-      await deleteImage(oldPublicId).catch(() => {});
-    }
 
     return NextResponse.json(
       {
@@ -114,40 +107,5 @@ export async function POST(request: NextRequest) {
     }
     console.error("[upload/website-image] error:", err);
     return NextResponse.json({ error: getErrorMessage(err, "Upload failed") }, { status: 500 });
-  }
-}
-
-// ============================================================
-// DELETE — remove an uploaded image
-// ============================================================
-export async function DELETE(request: NextRequest) {
-  try {
-    const rl = rateLimit(request, { windowMs: 60000, max: 60 });
-    if (!rl.ok) return rl.response!;
-
-    await requireAuth(request);
-
-    const { searchParams } = new URL(request.url);
-    const url = searchParams.get("url");
-    const publicId = searchParams.get("publicId");
-
-    const id = publicId || extractPublicId(url);
-    if (!id) {
-      return NextResponse.json({ error: "publicId or url required" }, { status: 400 });
-    }
-
-    const ok = await deleteImage(id);
-
-    return NextResponse.json({
-      success: ok,
-      message: ok ? "Image deleted" : "Failed to delete image",
-    });
-  } catch (err: unknown) {
-    const httpError = getHttpErrorDetails(err);
-    if (httpError) {
-      return NextResponse.json({ error: httpError.message }, { status: httpError.status });
-    }
-    console.error("[upload/website-image DELETE] error:", err);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

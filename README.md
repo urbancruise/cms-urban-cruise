@@ -85,6 +85,12 @@ properties; a request without a city uses the `Global` city configuration.
 The Urban Cruise website uses its server-side `CMS_API_URL` and `CMS_API_KEY`
 to load them.
 
+Website and city images are stored in Cloudinary. Removing or replacing an image
+only removes its CMS reference; the asset is retained so an already-deployed
+static website export does not break before it is rebuilt and redeployed with
+the new CMS content. Remove obsolete Cloudinary assets only after no deployed
+website export refers to them.
+
 ## Chatbot operations
 
 The **Chatbot** sidebar has separate **24×7 Chat** (`/admin/chatbot`) and **Video Chat**

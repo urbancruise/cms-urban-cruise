@@ -30,7 +30,6 @@ interface ImageUploadProps {
 
 export default function ImageUpload({
   value,
-  publicId,
   onChange,
   label,
   hint = "JPG, PNG, WEBP · Max 300 KB",
@@ -78,7 +77,6 @@ export default function ImageUpload({
         const formData = new FormData();
         formData.append("file", file);
         formData.append("scope", scope);
-        if (publicId) formData.append("oldPublicId", publicId);
 
         // ✅ CSRF-aware + FormData mode
         const data = await api<{ url: string; publicId: string }>(
@@ -97,33 +95,16 @@ export default function ImageUpload({
         setUploading(false);
       }
     },
-    [onChange, publicId, scope]
+    [onChange, scope]
   );
 
   // ============================================================
   // REMOVE
   // ============================================================
-  const handleRemove = async () => {
+  const handleRemove = () => {
     if (!value) return;
     if (!confirm("Remove this image?")) return;
-
-    try {
-      setUploading(true);
-      const params = new URLSearchParams();
-      if (publicId) params.set("publicId", publicId);
-      else params.set("url", value);
-
-      // ✅ CSRF-aware
-      await api(`/api/upload/website-image?${params.toString()}`, {
-        method: "DELETE",
-      });
-      onChange(null, null);
-    } catch (err) {
-      console.error(err);
-      setError(getErrorMessage(err, "Failed to remove image"));
-    } finally {
-      setUploading(false);
-    }
+    onChange(null, null);
   };
 
   // ============================================================
