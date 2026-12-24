@@ -4,6 +4,13 @@ import { z } from "zod";
 import pool from "@/lib/db";
 import { requireApiKeyOrWebsiteOrigin, withCors } from "@/lib/public-auth";
 import { rateLimit } from "@/lib/rate-limit";
+import { OfferPopupColorsSchema } from "@/lib/offer-popup-colors";
+import { OfferPopupLayoutSchema } from "@/lib/offer-popup-layout";
+import { OfferPopupTypographySchema } from "@/lib/offer-popup-typography";
+import {
+  sanitizeWebsiteBlogHtml,
+  websiteBlogPlainTextLength,
+} from "@/lib/website-blog-html";
 
 interface CityRow extends RowDataPacket {
   id: number;
@@ -24,7 +31,15 @@ const OfferImageUrlSchema = z
 const OfferPopupContentSchema = z.object({
   headline: z.string().trim().min(1).max(255),
   offerAmount: z.string().trim().min(1).max(100),
-  description: z.string().trim().min(1).max(500),
+  description: z
+    .string()
+    .trim()
+    .min(1)
+    .max(5000)
+    .refine(
+      (description) => websiteBlogPlainTextLength(description) <= 500,
+      "Popup description must be 500 characters or fewer."
+    ),
   leftPanel: z
     .object({
       logoUrl: OfferImageUrlSchema.nullable(),
@@ -37,6 +52,9 @@ const OfferPopupContentSchema = z.object({
     })
     .optional(),
   leftImageUrl: OfferImageUrlSchema.nullable().optional(),
+  colors: OfferPopupColorsSchema.optional(),
+  layout: OfferPopupLayoutSchema.optional(),
+  typography: OfferPopupTypographySchema.optional(),
 });
 
 export async function OPTIONS(request: NextRequest) {
@@ -169,7 +187,10 @@ export async function GET(request: NextRequest) {
             slug: citySlug,
             name: city.name,
           },
-          offer: content.data,
+          offer: {
+            ...content.data,
+            description: sanitizeWebsiteBlogHtml(content.data.description),
+          },
           sourceCity: offerCity.name,
           updatedAt: record.updated_at,
         },

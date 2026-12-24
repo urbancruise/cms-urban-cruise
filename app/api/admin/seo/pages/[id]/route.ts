@@ -12,6 +12,7 @@ import { requirePermission } from "@/lib/auth-guard";
 import { respondError } from "@/lib/api-error";
 import { revalidateWebsite } from "@/lib/revalidate";
 import { calculateSeoScore } from "@/lib/seo-score";
+import { sanitizeWebsiteBlogHtml } from "@/lib/website-blog-html";
 
 interface SeoPageRow extends RowDataPacket {
   id: number;
@@ -186,6 +187,9 @@ export async function PUT(
           key === "schema_json" ||
           key === "content_json"
         ) {
+          if (key === "content_json" && typeof val === "string") {
+            val = sanitizeWebsiteBlogHtml(val);
+          }
           val = val == null ? null : JSON.stringify(val);
         } else if (key === "is_indexable") {
           val = val ? 1 : 0;

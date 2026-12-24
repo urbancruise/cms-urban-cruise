@@ -20,6 +20,7 @@ interface QuickCallRequest {
   name: string;
   phone_number: string;
   city: string | null;
+  coupon_code: string | null;
   created_at: string;
 }
 
@@ -239,6 +240,7 @@ export default function QuickCallsPage() {
                 <th className="px-4 py-3 font-semibold">Name</th>
                 <th className="px-4 py-3 font-semibold">Phone number</th>
                 <th className="px-4 py-3 font-semibold">City</th>
+                <th className="px-4 py-3 font-semibold">Coupon code</th>
                 <th className="px-4 py-3 font-semibold">Received</th>
                 <th className="px-4 py-3 font-semibold">Actions</th>
               </tr>
@@ -246,7 +248,7 @@ export default function QuickCallsPage() {
             <tbody className="divide-y divide-slate-100">
               {!isLoading && requests.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="px-4 py-12 text-center text-slate-500">
+                  <td colSpan={6} className="px-4 py-12 text-center text-slate-500">
                     No quick call requests found.
                   </td>
                 </tr>
@@ -263,6 +265,15 @@ export default function QuickCallsPage() {
                     </a>
                   </td>
                   <td className="px-4 py-4 text-slate-700">{request.city || "—"}</td>
+                  <td className="px-4 py-4">
+                    {request.coupon_code ? (
+                      <code className="rounded bg-emerald-50 px-2 py-1 font-semibold text-emerald-700">
+                        {request.coupon_code}
+                      </code>
+                    ) : (
+                      <span className="text-slate-400">—</span>
+                    )}
+                  </td>
                   <td className="whitespace-nowrap px-4 py-4 text-slate-500">
                     {request.created_at}
                   </td>
@@ -374,6 +385,7 @@ export default function QuickCallsPage() {
               <QuickCallDetail label="Name" value={previewRequest.name} />
               <QuickCallDetail label="Phone number" value={previewRequest.phone_number} />
               <QuickCallDetail label="City" value={previewRequest.city} />
+              <QuickCallDetail label="Coupon code" value={previewRequest.coupon_code} />
               <QuickCallDetail label="Received" value={previewRequest.created_at} />
             </div>
           </section>

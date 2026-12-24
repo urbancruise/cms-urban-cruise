@@ -17,7 +17,7 @@ import { fetcher } from "@/lib/swr-config";
 import { FormEditor } from "@/app/components/UI/SectionEditors";
 import AboutUsSectionEditor from "@/app/components/UI/AboutUsSectionEditor";
 import ImageUpload from "@/app/components/UI/ImageUpload";
-import BlogRichTextEditor from "./BlogRichTextEditor";
+import TipTapRichTextEditor from "@/app/components/UI/TipTapRichTextEditor";
 import {
   slugifyWebsiteBlogTitle,
   WEBSITE_BLOG_CATEGORIES,
@@ -890,7 +890,7 @@ function BlogEditor({
           </label>
           <div className="block space-y-1.5">
             <span className="text-sm font-medium text-slate-700">Paragraph</span>
-            <BlogRichTextEditor value={paragraph} onChange={setParagraph} />
+            <TipTapRichTextEditor value={paragraph} onChange={setParagraph} />
             <input type="hidden" name="paragraph" value={paragraph} readOnly />
           </div>
           <div>

@@ -10,6 +10,7 @@ interface QuickCallRow extends RowDataPacket {
   name: string;
   phone_number: string;
   city: string | null;
+  coupon_code: string | null;
   created_at: string;
 }
 
@@ -101,7 +102,7 @@ export async function GET(request: NextRequest) {
     }
     const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
     const [requests] = await pool.query<QuickCallRow[]>(
-      `SELECT id, name, phone_number, city, created_at
+      `SELECT id, name, phone_number, city, coupon_code, created_at
        FROM quick_call_requests ${where}
        ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`,
       [...values, limit, offset]

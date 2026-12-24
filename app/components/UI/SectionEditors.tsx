@@ -6,7 +6,7 @@ import {
   MdOutlineAdd,
   MdOutlineRemove,
 } from "react-icons/md";
-import RichEditor from "./RichEditor";
+import TipTapRichTextEditor from "./TipTapRichTextEditor";
 import ImageUpload from "./ImageUpload";
 import ImageList from "./ImageList";
 
@@ -354,12 +354,10 @@ export function FormEditor({
         </div>
 
         <Field label="Description">
-          <textarea
-            rows={3}
+          <TipTapRichTextEditor
             value={value.description || ""}
-            onChange={(e) => set("description", e.target.value)}
-            className={inputCls}
-            placeholder="Short intro shown under the hero title"
+            onChange={(description) => set("description", description)}
+            minHeight={110}
           />
         </Field>
 
@@ -579,10 +577,9 @@ export function FormEditor({
           onChange={(items) => set("paragraphs", items)}
           emptyItem=""
           renderItem={(item, update) => (
-            <RichEditor
-              value={normalizeToEditorDoc(item)}
-              onChange={(data) => update(editorDocToPlain(data))}
-              placeholder="Write a paragraph..."
+            <TipTapRichTextEditor
+              value={item}
+              onChange={update}
               minHeight={140}
             />
           )}
@@ -651,10 +648,9 @@ export function FormEditor({
           onChange={(items) => set("paragraphs", items)}
           emptyItem=""
           renderItem={(item, update) => (
-            <RichEditor
-              value={normalizeToEditorDoc(item)}
-              onChange={(data) => update(editorDocToPlain(data))}
-              placeholder="Write a paragraph..."
+            <TipTapRichTextEditor
+              value={item}
+              onChange={update}
               minHeight={140}
             />
           )}
@@ -700,12 +696,10 @@ export function FormEditor({
         </Field>
 
         <Field label="Description">
-          <textarea
-            rows={3}
+          <TipTapRichTextEditor
             value={value.description || ""}
-            onChange={(e) => set("description", e.target.value)}
-            className={inputCls}
-            placeholder="Brief intro describing how the process works..."
+            onChange={(description) => set("description", description)}
+            minHeight={110}
           />
         </Field>
 
@@ -755,14 +749,12 @@ export function FormEditor({
                 </Field>
               </div>
               <Field label="Description">
-                <textarea
-                  rows={2}
+                <TipTapRichTextEditor
                   value={item.description || ""}
-                  onChange={(e) =>
-                    update({ ...item, description: e.target.value })
+                  onChange={(description) =>
+                    update({ ...item, description })
                   }
-                  className={inputCls}
-                  placeholder="Share your travel plan with us..."
+                  minHeight={90}
                 />
               </Field>
               <Field label="Step Image">
@@ -840,12 +832,10 @@ export function FormEditor({
         </Field>
 
         <Field label="Description">
-          <textarea
-            rows={3}
+          <TipTapRichTextEditor
             value={value.description || ""}
-            onChange={(e) => set("description", e.target.value)}
-            className={inputCls}
-            placeholder="From economical rides to premium and luxury vehicles..."
+            onChange={(description) => set("description", description)}
+            minHeight={110}
           />
         </Field>
 
@@ -924,14 +914,12 @@ export function FormEditor({
               </div>
 
               <Field label="Description">
-                <textarea
-                  rows={2}
+                <TipTapRichTextEditor
                   value={item.description || ""}
-                  onChange={(e) =>
-                    update({ ...item, description: e.target.value })
+                  onChange={(description) =>
+                    update({ ...item, description })
                   }
-                  className={inputCls}
-                  placeholder="Vehicles with basic Amenities for Budget Travellers"
+                  minHeight={90}
                 />
               </Field>
 
@@ -1120,12 +1108,10 @@ export function FormEditor({
           />
         </Field>
         <Field label="Description">
-          <textarea
-            rows={3}
+          <TipTapRichTextEditor
             value={value.description || ""}
-            onChange={(e) => set("description", e.target.value)}
-            className={inputCls}
-            placeholder="Intro copy for the section"
+            onChange={(description) => set("description", description)}
+            minHeight={110}
           />
         </Field>
 
@@ -1230,14 +1216,12 @@ export function FormEditor({
               </div>
 
               <Field label="Description">
-                <textarea
-                  rows={3}
+                <TipTapRichTextEditor
                   value={item.description || ""}
-                  onChange={(e) =>
-                    update({ ...item, description: e.target.value })
+                  onChange={(description) =>
+                    update({ ...item, description })
                   }
-                  className={inputCls}
-                  placeholder="Detailed description..."
+                  minHeight={90}
                 />
               </Field>
 
@@ -1360,12 +1344,10 @@ export function FormEditor({
           />
         </Field>
         <Field label="Description">
-          <textarea
-            rows={4}
+          <TipTapRichTextEditor
             value={value.description || ""}
-            onChange={(e) => set("description", e.target.value)}
-            className={inputCls}
-            placeholder="Hire car rental in Delhi for every occasion..."
+            onChange={(description) => set("description", description)}
+            minHeight={110}
           />
         </Field>
 
@@ -1496,17 +1478,12 @@ export function FormEditor({
                       </div>
 
                       <Field label="Description">
-                        <textarea
-                          rows={4}
+                        <TipTapRichTextEditor
                           value={card.description || ""}
-                          onChange={(e) =>
-                            updateCard({
-                              ...card,
-                              description: e.target.value,
-                            })
+                          onChange={(description) =>
+                            updateCard({ ...card, description })
                           }
-                          className={inputCls}
-                          placeholder="Detailed description..."
+                          minHeight={100}
                         />
                       </Field>
 
@@ -1610,12 +1587,10 @@ export function FormEditor({
         </Field>
 
         <Field label="Description">
-          <textarea
-            rows={2}
+          <TipTapRichTextEditor
             value={value.description || ""}
-            onChange={(e) => set("description", e.target.value)}
-            className={inputCls}
-            placeholder="in Delhi, Noida, Gurugram & Ghaziabad!"
+            onChange={(description) => set("description", description)}
+            minHeight={100}
           />
         </Field>
 
@@ -1746,12 +1721,10 @@ export function FormEditor({
         </Field>
 
         <Field label="Description">
-          <textarea
-            rows={2}
+          <TipTapRichTextEditor
             value={value.description || ""}
-            onChange={(e) => set("description", e.target.value)}
-            className={inputCls}
-            placeholder="Not sure which vehicle to book? Compare features, prices & comfort levels."
+            onChange={(description) => set("description", description)}
+            minHeight={100}
           />
         </Field>
 
@@ -2302,12 +2275,10 @@ export function FormEditor({
         </Field>
 
         <Field label="Description">
-          <textarea
-            rows={3}
+          <TipTapRichTextEditor
             value={value.description || ""}
-            onChange={(e) => set("description", e.target.value)}
-            className={inputCls}
-            placeholder="Add a short introduction to your services in these cities."
+            onChange={(description) => set("description", description)}
+            minHeight={110}
           />
         </Field>
 
@@ -2353,14 +2324,12 @@ export function FormEditor({
                 </Field>
               </div>
               <Field label="City Description">
-                <textarea
-                  rows={3}
+                <TipTapRichTextEditor
                   value={item.description || ""}
-                  onChange={(e) =>
-                    update({ ...item, description: e.target.value })
+                  onChange={(description) =>
+                    update({ ...item, description })
                   }
-                  className={inputCls}
-                  placeholder="Describe the services available in this city."
+                  minHeight={90}
                 />
               </Field>
               <Field label="City Link (optional)">
@@ -2431,12 +2400,10 @@ export function FormEditor({
         </Field>
 
         <Field label="Description">
-          <textarea
-            rows={3}
+          <TipTapRichTextEditor
             value={value.description || ""}
-            onChange={(e) => set("description", e.target.value)}
-            className={inputCls}
-            placeholder="Hire Tempo Traveller in Delhi for every occasion..."
+            onChange={(description) => set("description", description)}
+            minHeight={110}
           />
         </Field>
 
@@ -2630,12 +2597,10 @@ export function FormEditor({
           />
         </Field>
         <Field label="Description">
-          <textarea
-            rows={3}
+          <TipTapRichTextEditor
             value={value.description || ""}
-            onChange={(e) => set("description", e.target.value)}
-            className={inputCls}
-            placeholder="Choose Urban Cruise..."
+            onChange={(description) => set("description", description)}
+            minHeight={110}
           />
         </Field>
 
@@ -2758,12 +2723,10 @@ export function FormEditor({
           />
         </Field>
         <Field label="Description">
-          <textarea
-            rows={3}
+          <TipTapRichTextEditor
             value={value.description || ""}
-            onChange={(e) => set("description", e.target.value)}
-            className={inputCls}
-            placeholder="We take pride in..."
+            onChange={(description) => set("description", description)}
+            minHeight={110}
           />
         </Field>
 
@@ -2859,14 +2822,10 @@ export function FormEditor({
                 </Field>
                 <div className="sm:col-span-2">
                   <Field label="Message">
-                    <textarea
-                      rows={4}
+                    <TipTapRichTextEditor
                       value={item.message || ""}
-                      onChange={(e) =>
-                        update({ ...item, message: e.target.value })
-                      }
-                      className={inputCls}
-                      placeholder="Testimonial text..."
+                      onChange={(message) => update({ ...item, message })}
+                      minHeight={110}
                     />
                   </Field>
                 </div>
@@ -3003,12 +2962,10 @@ export function FormEditor({
         </Field>
 
         <Field label="Description">
-          <textarea
-            rows={2}
+          <TipTapRichTextEditor
             value={value.description || ""}
-            onChange={(e) => set("description", e.target.value)}
-            className={inputCls}
-            placeholder="We take pride in delivering comfortable rides..."
+            onChange={(description) => set("description", description)}
+            minHeight={100}
           />
         </Field>
 
@@ -3090,14 +3047,12 @@ export function FormEditor({
               </Field>
 
               <Field label="Description">
-                <textarea
-                  rows={4}
+                <TipTapRichTextEditor
                   value={place.description || ""}
-                  onChange={(e) =>
-                    update({ ...place, description: e.target.value })
+                  onChange={(description) =>
+                    update({ ...place, description })
                   }
-                  className={inputCls}
-                  placeholder="Discover the royal charm of Rajasthan..."
+                  minHeight={100}
                 />
               </Field>
 
@@ -3208,12 +3163,10 @@ export function FormEditor({
           </Field>
         </div>
         <Field label="Description">
-          <textarea
-            rows={3}
+          <TipTapRichTextEditor
             value={value.description || ""}
-            onChange={(e) => set("description", e.target.value)}
-            className={inputCls}
-            placeholder="Everything you need to know..."
+            onChange={(description) => set("description", description)}
+            minHeight={110}
           />
         </Field>
 
@@ -3276,15 +3229,9 @@ export function FormEditor({
                 </div>
               </div>
               <Field label="Answer (rich text)">
-                <RichEditor
-                  value={normalizeToEditorDoc(item.answer || "")}
-                  onChange={(data) =>
-                    update({
-                      ...item,
-                      answer: editorDocToPlain(data),
-                    })
-                  }
-                  placeholder="Write the answer..."
+                <TipTapRichTextEditor
+                  value={item.answer || ""}
+                  onChange={(answer) => update({ ...item, answer })}
                   minHeight={120}
                 />
               </Field>
@@ -3329,12 +3276,10 @@ export function FormEditor({
           />
         </Field>
         <Field label="Description">
-          <textarea
-            rows={3}
+          <TipTapRichTextEditor
             value={value.description || ""}
-            onChange={(e) => set("description", e.target.value)}
-            className={inputCls}
-            placeholder="Intro copy"
+            onChange={(description) => set("description", description)}
+            minHeight={110}
           />
         </Field>
 
@@ -3384,14 +3329,12 @@ export function FormEditor({
                 </Field>
               </div>
               <Field label="City Description">
-                <textarea
-                  rows={3}
+                <TipTapRichTextEditor
                   value={item.description || ""}
-                  onChange={(e) =>
-                    update({ ...item, description: e.target.value })
+                  onChange={(description) =>
+                    update({ ...item, description })
                   }
-                  className={inputCls}
-                  placeholder="Describe Urban Cruise vehicle rental services in this city."
+                  minHeight={90}
                 />
               </Field>
               <Field label="City Image">
@@ -3454,12 +3397,10 @@ export function FormEditor({
           />
         </Field>
         <Field label="Description">
-          <textarea
-            rows={3}
+          <TipTapRichTextEditor
             value={value.description || ""}
-            onChange={(e) => set("description", e.target.value)}
-            className={inputCls}
-            placeholder="We are proud to partner with..."
+            onChange={(description) => set("description", description)}
+            minHeight={110}
           />
         </Field>
 
@@ -3558,12 +3499,10 @@ export function FormEditor({
           />
         </Field>
         <Field label="Description">
-          <textarea
-            rows={3}
+          <TipTapRichTextEditor
             value={value.description || ""}
-            onChange={(e) => set("description", e.target.value)}
-            className={inputCls}
-            placeholder="Book rides, track in real-time..."
+            onChange={(description) => set("description", description)}
+            minHeight={110}
           />
         </Field>
 
