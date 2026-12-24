@@ -3,7 +3,7 @@
 import { useState, useMemo } from "react";
 import useSWR from "swr";
 import { fetcher } from "@/lib/swr-config";
-import RichEditor from "@/app/components/UI/RichEditor";
+import TipTapRichTextEditor from "@/app/components/UI/TipTapRichTextEditor";
 import { MdOutlineEdit, MdOutlineRefresh, MdOutlineSearch } from "react-icons/md";
 import { TableSkeleton } from "@/app/components/UI/PageSkeletons";
 import { api } from "@/lib/api";
@@ -194,7 +194,9 @@ function ContentAnalysisModal({
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
-  const [content, setContent] = useState<unknown>(page.content_json);
+  const [content, setContent] = useState(() =>
+    editorJsContentToHtml(page.content_json)
+  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const contentText = extractEditorText(content);
@@ -290,10 +292,9 @@ function ContentAnalysisModal({
                 {wordCount} words · Estimated readability {readabilityScore}/100
               </p>
             </div>
-            <RichEditor
+            <TipTapRichTextEditor
               value={content}
               onChange={setContent}
-              placeholder="Write search-friendly page content..."
               minHeight={280}
             />
           </section>
@@ -381,6 +382,86 @@ function extractEditorText(value: unknown): string {
       .join(" ");
   }
   return "";
+}
+
+function editorJsContentToHtml(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (!value || typeof value !== "object" || !("blocks" in value) || !Array.isArray(value.blocks)) {
+    return "";
+  }
+  const blocks: unknown[] = value.blocks;
+
+  const escapeHtml = (text: string) =>
+    text
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+
+  return blocks
+    .map((block: unknown) => {
+      if (!block || typeof block !== "object" || !("type" in block)) return "";
+      const data =
+        "data" in block && block.data && typeof block.data === "object"
+          ? block.data
+          : {};
+      const text = "text" in data && typeof data.text === "string" ? data.text : "";
+
+      switch (block.type) {
+        case "paragraph":
+          return `<p>${text || ""}</p>`;
+        case "header": {
+          const level =
+            "level" in data && [2, 3, 4].includes(Number(data.level))
+              ? Number(data.level)
+              : 2;
+          return `<h${level}>${text || ""}</h${level}>`;
+        }
+        case "list": {
+          const items = "items" in data && Array.isArray(data.items) ? data.items : [];
+          const tag = "style" in data && data.style === "ordered" ? "ol" : "ul";
+          const listItems = items
+            .map((item: unknown) => {
+              const content =
+                typeof item === "string"
+                  ? item
+                  : item &&
+                      typeof item === "object" &&
+                      "content" in item &&
+                      typeof item.content === "string"
+                    ? item.content
+                    : "";
+              return `<li>${content}</li>`;
+            })
+            .join("");
+          return `<${tag}>${listItems}</${tag}>`;
+        }
+        case "quote":
+          return `<blockquote><p>${text || ""}</p></blockquote>`;
+        case "delimiter":
+          return "<hr>";
+        case "code":
+          return `<pre><code>${escapeHtml(text)}</code></pre>`;
+        case "image": {
+          const file =
+            "file" in data && data.file && typeof data.file === "object"
+              ? data.file
+              : {};
+          const src =
+            "url" in file && typeof file.url === "string" ? file.url : "";
+          const alt = "caption" in data && typeof data.caption === "string"
+            ? data.caption
+            : "";
+          return src
+            ? `<p><img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}"></p>`
+            : "";
+        }
+        default:
+          return text ? `<p>${text}</p>` : "";
+      }
+    })
+    .join("");
 }
 
 function countWords(value: string): number {

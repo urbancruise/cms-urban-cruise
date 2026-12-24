@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import pool from "@/lib/db";
@@ -7,9 +8,24 @@ import { requireApiKeyOrWebsiteOrigin, withCors } from "@/lib/public-auth";
 import { rateLimit } from "@/lib/rate-limit";
 
 const corsMethods = "POST, OPTIONS";
+const couponCodeAttempts = 5;
 
 interface CityRow extends RowDataPacket {
   name: string;
+}
+
+function generateCouponCode(couponAmount?: number): string {
+  const amountSuffix = couponAmount === undefined ? "" : `-${couponAmount}`;
+  return `UC-${randomBytes(6).toString("hex").toUpperCase()}${amountSuffix}`;
+}
+
+function isDuplicateEntryError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === "ER_DUP_ENTRY"
+  );
 }
 
 export async function OPTIONS(request: NextRequest) {
@@ -76,14 +92,35 @@ export async function POST(request: NextRequest) {
         ) || city;
     }
 
-    const [result] = await pool.query<ResultSetHeader>(
-      "INSERT INTO quick_call_requests (name, phone_number, city) VALUES (?, ?, ?)",
-      [parsed.data.name, parsed.data.phone_number, city]
-    );
+    let createdRequest: { id: number; couponCode: string } | null = null;
+    for (let attempt = 0; attempt < couponCodeAttempts; attempt += 1) {
+      const couponCode = generateCouponCode(parsed.data.coupon_amount);
+      try {
+        const [result] = await pool.query<ResultSetHeader>(
+          `INSERT INTO quick_call_requests
+           (name, phone_number, city, coupon_code) VALUES (?, ?, ?, ?)`,
+          [parsed.data.name, parsed.data.phone_number, city, couponCode]
+        );
+        createdRequest = { id: result.insertId, couponCode };
+        break;
+      } catch (error) {
+        if (!isDuplicateEntryError(error) || attempt === couponCodeAttempts - 1) {
+          throw error;
+        }
+      }
+    }
+
+    if (!createdRequest) {
+      throw new Error("Could not generate a unique coupon code");
+    }
 
     return withCors(
       NextResponse.json(
-        { success: true, quick_call_id: result.insertId },
+        {
+          success: true,
+          quick_call_id: createdRequest.id,
+          coupon_code: createdRequest.couponCode,
+        },
         { status: 201 }
       ),
       corsMethods,

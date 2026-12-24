@@ -14,6 +14,7 @@ import {
   inputCls,
   SectionHeader,
 } from "@/app/components/UI/SectionEditors";
+import TipTapRichTextEditor from "@/app/components/UI/TipTapRichTextEditor";
 
 const AboutUsSectionEditor = dynamic(() => import("./AboutUsSectionEditor"));
 
@@ -339,20 +340,19 @@ export function FaqsEditorModal({
                       />
                     </Field>
                     <Field label="Answer">
-                      <textarea
+                      <TipTapRichTextEditor
                         value={faq.answer}
-                        onChange={(event) =>
+                        onChange={(answer) =>
                           updateFaqSection({
                             categories,
                             items: items.map((item, itemIndex) =>
                               itemIndex === index
-                                ? { ...item, answer: event.target.value }
+                                ? { ...item, answer }
                                 : item
                             ),
                           })
                         }
-                        rows={4}
-                        className={`${inputCls} min-h-[6rem] resize-y`}
+                        minHeight={96}
                       />
                     </Field>
                     <Field label="Category">

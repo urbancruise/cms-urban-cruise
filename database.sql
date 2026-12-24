@@ -991,10 +991,12 @@ CREATE TABLE IF NOT EXISTS quick_call_requests (
     name VARCHAR(120) NOT NULL,
     phone_number VARCHAR(20) NOT NULL,
     city VARCHAR(100) NULL,
+    coupon_code VARCHAR(24) NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_quick_call_requests_created (created_at),
     INDEX idx_quick_call_requests_phone (phone_number),
-    INDEX idx_quick_call_requests_city (city)
+    INDEX idx_quick_call_requests_city (city),
+    UNIQUE INDEX uq_quick_call_requests_coupon_code (coupon_code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS website_contact_inquiries (

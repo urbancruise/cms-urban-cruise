@@ -8,6 +8,7 @@ import {
   RichList,
   StringList,
 } from "./SectionEditors";
+import TipTapRichTextEditor from "./TipTapRichTextEditor";
 
 type Value = Record<string, unknown>;
 type Row = Record<string, string>;
@@ -922,12 +923,10 @@ export default function CareerRoleSectionEditor({
       typeof sectionValue[key] === "string" ? sectionValue[key] : "";
     return (
       <Field label={label}>
-        <textarea
+        <TipTapRichTextEditor
           value={current}
-          onChange={(event) => setSection(section, key, event.target.value)}
-          className={`${inputCls} min-h-[5rem] resize-y`}
-          rows={rows}
-          placeholder={String((defaults[section] as Value)[key] || "")}
+          onChange={(nextValue) => setSection(section, key, nextValue)}
+          minHeight={rows * 24}
         />
       </Field>
     );
@@ -948,6 +947,26 @@ export default function CareerRoleSectionEditor({
           }
           onChange={(items) => setSection(section, key, items)}
           placeholder={label}
+        />
+      </Field>
+    );
+  };
+  const paragraphList = (section: string, key: string, label: string) => {
+    const saved = nested(section)[key];
+    const fallback = (defaults[section] as Value)[key];
+    const paragraphs = Array.isArray(saved)
+      ? saved.filter((item): item is string => typeof item === "string")
+      : Array.isArray(fallback)
+        ? (fallback as string[])
+        : [];
+    return (
+      <Field label={label}>
+        <TipTapRichTextEditor
+          value={paragraphs.join("\n")}
+          onChange={(content) =>
+            setSection(section, key, content.trim() ? [content] : [])
+          }
+          minHeight={160}
         />
       </Field>
     );
@@ -1079,7 +1098,20 @@ export default function CareerRoleSectionEditor({
               </Field>
               {["description", "applicationTitle", "applicationDescription", "applicationMessagePlaceholder"].map((key) => (
                 <Field key={key} label={key === "description" ? "Job description" : key.replace("application", "Application ").replace(/([A-Z])/g, " $1").trim()}>
-                  <textarea value={item[key] || ""} onChange={(event) => update({ ...item, [key]: event.target.value })} className={`${inputCls} min-h-[5rem] resize-y`} rows={3} />
+                  {key === "description" || key === "applicationDescription" ? (
+                    <TipTapRichTextEditor
+                      value={item[key] || ""}
+                      onChange={(nextValue) => update({ ...item, [key]: nextValue })}
+                      minHeight={72}
+                    />
+                  ) : (
+                    <textarea
+                      value={item[key] || ""}
+                      onChange={(event) => update({ ...item, [key]: event.target.value })}
+                      className={`${inputCls} min-h-[5rem] resize-y`}
+                      rows={3}
+                    />
+                  )}
                 </Field>
               ))}
             </div>
@@ -1145,7 +1177,7 @@ export default function CareerRoleSectionEditor({
             isCalloutRole ? "Callout heading" : "Highlight card heading"
           )}
         </div>
-        {stringList("role", "paragraphs", "Overview paragraphs")}
+        {paragraphList("role", "paragraphs", "Overview paragraphs")}
         {stringList("role", "bullets", "Overview bullet points")}
         {textarea(
           "role",

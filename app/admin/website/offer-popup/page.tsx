@@ -1,7 +1,13 @@
 "use client";
 
 import Image from "next/image";
-import { useMemo, useState, type FormEvent } from "react";
+import {
+  useMemo,
+  useState,
+  type CSSProperties,
+  type FormEvent,
+  type PointerEvent,
+} from "react";
 import useSWR from "swr";
 import {
   MdOutlineLocalOffer,
@@ -11,10 +17,31 @@ import {
 } from "react-icons/md";
 import ImageUpload from "@/app/components/UI/ImageUpload";
 import { api } from "@/lib/api";
+import TipTapRichTextEditor from "@/app/components/UI/TipTapRichTextEditor";
 import { fetcher } from "@/lib/swr-config";
 import { useAuth } from "@/app/context/AuthContext";
 import { CardGridSkeleton } from "@/app/components/UI/PageSkeletons";
 import { WEBSITE_PAGE_PERMISSIONS } from "@/lib/website-page-permissions";
+import {
+  DEFAULT_OFFER_POPUP_COLORS,
+  type OfferPopupColorKey,
+  type OfferPopupColors,
+} from "@/lib/offer-popup-colors";
+import {
+  type OfferPopupLayout,
+  type OfferPopupLayoutDevice,
+  type OfferPopupLayoutItem,
+  type OfferPopupLayoutPosition,
+} from "@/lib/offer-popup-layout";
+import {
+  OFFER_POPUP_FONT_FAMILIES,
+  OFFER_POPUP_FONT_WEIGHTS,
+  OFFER_POPUP_TYPOGRAPHY_GROUPS,
+  type OfferPopupTextStyle,
+  type OfferPopupTypography,
+  type OfferPopupTypographyItem,
+} from "@/lib/offer-popup-typography";
+import previewStyles from "./OfferPopupPreview.module.css";
 
 type OfferStatus = "draft" | "published";
 
@@ -28,6 +55,9 @@ interface OfferContent {
   headline: string;
   offerAmount: string;
   description: string;
+  colors?: Partial<OfferPopupColors>;
+  layout?: OfferPopupLayout;
+  typography?: OfferPopupTypography;
   leftPanel?: Partial<OfferLeftPanelContent>;
   leftImageUrl?: string | null;
   leftImagePublicId?: string | null;
@@ -48,6 +78,9 @@ interface OfferLeftPanelContent {
 
 type OfferContentDraft = Omit<OfferContent, "leftPanel"> & {
   leftPanel: OfferLeftPanelContent;
+  colors: OfferPopupColors;
+  layout: OfferPopupLayout;
+  typography: OfferPopupTypography;
 };
 
 interface OfferRecord {
@@ -61,6 +94,59 @@ interface OfferResponse {
 }
 
 const EMPTY_CITIES: City[] = [];
+const OFFER_POPUP_COLOR_FIELDS: {
+  key: OfferPopupColorKey;
+  label: string;
+}[] = [
+  { key: "leftPanelBackground", label: "Left panel background" },
+  { key: "formBackground", label: "Form background" },
+  { key: "headingText", label: "Offer headline" },
+  { key: "bodyText", label: "Body text" },
+  { key: "offerAccent", label: "Offer highlight" },
+  { key: "buttonBackground", label: "Submit button" },
+  { key: "fieldBackground", label: "Input background" },
+  { key: "fieldBorder", label: "Input border" },
+];
+
+interface ActivePreviewDrag {
+  itemId: OfferPopupLayoutItem;
+  pointerId: number;
+  startClientX: number;
+  startClientY: number;
+  startX: number;
+  startY: number;
+  startItemX: number;
+  startItemY: number;
+  panelWidth: number;
+  panelHeight: number;
+  itemWidth: number;
+  itemHeight: number;
+}
+
+interface PreviewDragItemStyle extends CSSProperties {
+  "--preview-drag-x": string;
+  "--preview-drag-y": string;
+}
+
+function getLayoutPosition(
+  layout: OfferPopupLayout,
+  itemId: OfferPopupLayoutItem
+): OfferPopupLayoutPosition {
+  return layout.desktop?.[itemId] ?? { x: 0, y: 0 };
+}
+
+function getPreviewTypographyStyle(
+  typography: OfferPopupTypography,
+  itemId: OfferPopupTypographyItem
+): CSSProperties {
+  const style = typography[itemId];
+  return {
+    fontSize: style?.fontSize === undefined ? undefined : `${style.fontSize}px`,
+    fontWeight: style?.fontWeight,
+    fontStyle: style?.fontStyle,
+    fontFamily: style?.fontFamily,
+  };
+}
 
 function getDefaultLeftPanel(): OfferLeftPanelContent {
   return {
@@ -89,6 +175,9 @@ function getDefaultContent(cityName: string): OfferContentDraft {
     offerAmount: "₹500 OFF",
     description: "Enter your contact details and we’ll get back to you shortly.",
     leftPanel: getDefaultLeftPanel(),
+    colors: { ...DEFAULT_OFFER_POPUP_COLORS },
+    layout: { desktop: {}, mobile: {} },
+    typography: {},
   };
 }
 
@@ -103,6 +192,15 @@ function normalizeOfferContent(
   return {
     ...defaults,
     ...content,
+    colors: {
+      ...DEFAULT_OFFER_POPUP_COLORS,
+      ...content.colors,
+    },
+    layout: {
+      desktop: content.layout?.desktop ?? {},
+      mobile: content.layout?.mobile ?? {},
+    },
+    typography: content.typography ?? {},
     leftPanel: {
       ...defaults.leftPanel,
       ...savedLeftPanel,
@@ -127,6 +225,15 @@ export default function WebsiteOfferPopupPage() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [saveSuccess, setSaveSuccess] = useState("");
+  const [previewDevice, setPreviewDevice] =
+    useState<OfferPopupLayoutDevice>("desktop");
+  const [previewMobileStep, setPreviewMobileStep] =
+    useState<"offer" | "form">("offer");
+  const [previewExpanded, setPreviewExpanded] = useState(false);
+  const [draggingItem, setDraggingItem] =
+    useState<OfferPopupLayoutItem | null>(null);
+  const [activePreviewDrag, setActivePreviewDrag] =
+    useState<ActivePreviewDrag | null>(null);
 
   const {
     data: citiesData,
@@ -194,6 +301,181 @@ export default function WebsiteOfferPopupPage() {
     });
   };
 
+  const updatePopupColor = (key: OfferPopupColorKey, value: string) => {
+    if (activeCityId === null) return;
+    setContentDraft({
+      cityId: activeCityId,
+      content: {
+        ...content,
+        colors: {
+          ...content.colors,
+          [key]: value,
+        },
+      },
+    });
+  };
+
+  const updatePopupTypography = (
+    itemId: OfferPopupTypographyItem,
+    patch: Partial<OfferPopupTextStyle>
+  ) => {
+    if (activeCityId === null) return;
+    setContentDraft({
+      cityId: activeCityId,
+      content: {
+        ...content,
+        typography: {
+          ...content.typography,
+          [itemId]: {
+            ...content.typography[itemId],
+            ...patch,
+          },
+        },
+      },
+    });
+  };
+
+  const updateLayoutPosition = (
+    itemId: OfferPopupLayoutItem,
+    position: OfferPopupLayoutPosition
+  ) => {
+    if (activeCityId === null) return;
+    setContentDraft((draft) => {
+      const currentContent =
+        draft?.cityId === activeCityId ? draft.content : content;
+      return {
+        cityId: activeCityId,
+        content: {
+          ...currentContent,
+          layout: {
+            ...currentContent.layout,
+            desktop: {
+              ...currentContent.layout.desktop,
+              [itemId]: position,
+            },
+          },
+        },
+      };
+    });
+  };
+
+  const startPreviewDrag = (
+    event: PointerEvent<HTMLDivElement>,
+    itemId: OfferPopupLayoutItem
+  ) => {
+    if (activePreviewDrag) return;
+    if (event.button !== 0 && event.pointerType === "mouse") return;
+    const panel = event.currentTarget.closest<HTMLElement>(
+      "[data-offer-layout-panel]"
+    );
+    if (!panel) return;
+
+    const panelRect = panel.getBoundingClientRect();
+    const itemRect = event.currentTarget.getBoundingClientRect();
+    if (!panelRect.width || !panelRect.height) return;
+
+    const position = getLayoutPosition(content.layout, itemId);
+    setActivePreviewDrag({
+      itemId,
+      pointerId: event.pointerId,
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      startX: position.x,
+      startY: position.y,
+      startItemX: itemRect.left - panelRect.left,
+      startItemY: itemRect.top - panelRect.top,
+      panelWidth: panelRect.width,
+      panelHeight: panelRect.height,
+      itemWidth: itemRect.width,
+      itemHeight: itemRect.height,
+    });
+    event.currentTarget.setPointerCapture(event.pointerId);
+    event.preventDefault();
+    setDraggingItem(itemId);
+  };
+
+  const movePreviewDrag = (event: PointerEvent<HTMLDivElement>) => {
+    const drag = activePreviewDrag;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+
+    const desiredLeft =
+      drag.startItemX + event.clientX - drag.startClientX;
+    const desiredTop = drag.startItemY + event.clientY - drag.startClientY;
+    const maxLeft = Math.max(0, drag.panelWidth - drag.itemWidth);
+    const maxTop = Math.max(0, drag.panelHeight - drag.itemHeight);
+    const clampedLeft = Math.min(maxLeft, Math.max(0, desiredLeft));
+    const clampedTop = Math.min(maxTop, Math.max(0, desiredTop));
+    const x =
+      drag.startX + ((clampedLeft - drag.startItemX) / drag.panelWidth) * 100;
+    const y =
+      drag.startY + ((clampedTop - drag.startItemY) / drag.panelHeight) * 100;
+
+    updateLayoutPosition(drag.itemId, {
+      x: Math.round(x * 100) / 100,
+      y: Math.round(y * 100) / 100,
+    });
+  };
+
+  const finishPreviewDrag = (event: PointerEvent<HTMLDivElement>) => {
+    if (activePreviewDrag?.pointerId !== event.pointerId) return;
+    setActivePreviewDrag(null);
+    setDraggingItem(null);
+  };
+
+  const getPreviewDragProps = (
+    itemId: OfferPopupLayoutItem,
+    itemClassName = ""
+  ) => {
+    const position = getLayoutPosition(content.layout, itemId);
+    const style: PreviewDragItemStyle = {
+      "--preview-drag-x": `${position.x}cqw`,
+      "--preview-drag-y": `${position.y}cqh`,
+    };
+    return {
+      className: `${previewStyles.draggableItem} inline-block max-w-full ${
+        draggingItem === itemId
+          ? "z-30 cursor-grabbing ring-2 ring-teal-500"
+          : "cursor-grab hover:ring-1 hover:ring-teal-400"
+      } ${itemClassName} touch-none rounded-sm`,
+      style,
+      role: "group" as const,
+      "aria-label": `Drag ${itemId} to reposition`,
+      title: `Drag ${itemId} to reposition`,
+      onPointerDown: (event: PointerEvent<HTMLDivElement>) =>
+        startPreviewDrag(event, itemId),
+      onPointerMove: movePreviewDrag,
+      onPointerUp: finishPreviewDrag,
+      onPointerCancel: finishPreviewDrag,
+      onLostPointerCapture: finishPreviewDrag,
+      "data-popup-layout-item": itemId,
+    };
+  };
+
+  const selectPreviewDevice = (device: OfferPopupLayoutDevice) => {
+    setActivePreviewDrag(null);
+    setDraggingItem(null);
+    if (device === "mobile") setPreviewMobileStep("offer");
+    setPreviewDevice(device);
+  };
+
+  const resetPreviewLayout = () => {
+    if (activeCityId === null) return;
+    setContentDraft((draft) => {
+      const currentContent =
+        draft?.cityId === activeCityId ? draft.content : content;
+      return {
+        cityId: activeCityId,
+        content: {
+          ...currentContent,
+          layout: {
+            desktop: {},
+            mobile: {},
+          },
+        },
+      };
+    });
+  };
+
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!activeCityId) {
@@ -222,6 +504,9 @@ export default function WebsiteOfferPopupPage() {
                 benefit.trim()
               ),
             },
+            colors: content.colors,
+            layout: content.layout,
+            typography: content.typography,
           },
           status,
         },
@@ -346,11 +631,11 @@ export default function WebsiteOfferPopupPage() {
                 <div className="space-y-4">
                   <div>
                     <h3 className="mb-1 text-sm font-semibold text-slate-800">
-                      Left panel design
+                      Popup artwork
                     </h3>
                     <p className="mb-4 text-xs text-slate-500">
-                      Customize its logo, background, vehicle image, text, and
-                      benefit labels for this city.
+                      Customize the form logo, background, vehicle image,
+                      and promotional text for this city.
                     </p>
                     <div className="grid gap-4 md:grid-cols-2">
                       <ImageUpload
@@ -394,6 +679,192 @@ export default function WebsiteOfferPopupPage() {
                       />
                     </div>
                   </div>
+
+                  <section className="rounded-lg border border-slate-200 p-4">
+                    <h3 className="text-sm font-semibold text-slate-800">
+                      Popup colors
+                    </h3>
+                    <p className="mt-1 text-xs text-slate-500">
+                      These theme colors are shared by desktop and mobile.
+                    </p>
+                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                      {OFFER_POPUP_COLOR_FIELDS.map(({ key, label }) => (
+                        <label
+                          key={key}
+                          className="flex items-center justify-between gap-3 rounded-lg border border-slate-100 px-3 py-2"
+                        >
+                          <span className="text-sm font-medium text-slate-700">
+                            {label}
+                          </span>
+                          <span className="flex items-center gap-2">
+                            <input
+                              type="color"
+                              aria-label={label}
+                              value={content.colors[key]}
+                              onChange={(event) =>
+                                updatePopupColor(key, event.currentTarget.value)
+                              }
+                              className="h-9 w-11 cursor-pointer rounded border border-slate-200 bg-white p-1"
+                            />
+                            <span className="w-[4.5rem] font-mono text-xs uppercase text-slate-500">
+                              {content.colors[key]}
+                            </span>
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  </section>
+
+                  <section className="rounded-lg border border-slate-200 p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <h3 className="text-sm font-semibold text-slate-800">
+                          Text size and style
+                        </h3>
+                        <p className="mt-1 text-xs text-slate-500">
+                          Customize each text item. Settings apply to desktop
+                          and mobile.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          activeCityId &&
+                          setContentDraft({
+                            cityId: activeCityId,
+                            content: { ...content, typography: {} },
+                          })
+                        }
+                        className="rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                      >
+                        Reset text styles
+                      </button>
+                    </div>
+                    <div className="mt-3 space-y-2">
+                      {OFFER_POPUP_TYPOGRAPHY_GROUPS.map((group) => (
+                        <details
+                          key={group.label}
+                          className="rounded-md border border-slate-100 p-3"
+                        >
+                          <summary className="cursor-pointer text-sm font-medium text-slate-700">
+                            {group.label}
+                          </summary>
+                          <div className="mt-3 space-y-3">
+                            {group.items.map(({ key, label }) => {
+                              const style = content.typography[key] ?? {};
+                              return (
+                                <div
+                                  key={key}
+                                  className="rounded-md bg-slate-50 p-3"
+                                >
+                                  <p className="mb-2 text-xs font-semibold text-slate-700">
+                                    {label}
+                                  </p>
+                                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                                    <label className="text-xs text-slate-600">
+                                      Size (px)
+                                      <input
+                                        type="number"
+                                        min={8}
+                                        max={72}
+                                        step={1}
+                                        value={style.fontSize ?? ""}
+                                        placeholder="Auto"
+                                        onChange={(event) => {
+                                          const value = event.currentTarget.value;
+                                          updatePopupTypography(key, {
+                                            fontSize:
+                                              value === ""
+                                                ? undefined
+                                                : Number(value),
+                                          });
+                                        }}
+                                        className="mt-1 w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-sm"
+                                      />
+                                    </label>
+                                    <label className="text-xs text-slate-600">
+                                      Weight
+                                      <select
+                                        value={style.fontWeight ?? ""}
+                                        onChange={(event) => {
+                                          const value = event.currentTarget.value;
+                                          updatePopupTypography(key, {
+                                            fontWeight:
+                                              value === ""
+                                                ? undefined
+                                                : Number(value),
+                                          });
+                                        }}
+                                        className="mt-1 w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-sm"
+                                      >
+                                        <option value="">Default</option>
+                                        {OFFER_POPUP_FONT_WEIGHTS.map(
+                                          (weight) => (
+                                            <option key={weight} value={weight}>
+                                              {weight}
+                                            </option>
+                                          )
+                                        )}
+                                      </select>
+                                    </label>
+                                    <label className="text-xs text-slate-600">
+                                      Style
+                                      <select
+                                        value={style.fontStyle ?? ""}
+                                        onChange={(event) => {
+                                          const value = event.currentTarget.value;
+                                          updatePopupTypography(key, {
+                                            fontStyle:
+                                              value === "normal" ||
+                                              value === "italic"
+                                                ? value
+                                                : undefined,
+                                          });
+                                        }}
+                                        className="mt-1 w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-sm"
+                                      >
+                                        <option value="">Default</option>
+                                        <option value="normal">Normal</option>
+                                        <option value="italic">Italic</option>
+                                      </select>
+                                    </label>
+                                    <label className="text-xs text-slate-600">
+                                      Font
+                                      <select
+                                        value={style.fontFamily ?? ""}
+                                        onChange={(event) => {
+                                          const value = event.currentTarget.value;
+                                          updatePopupTypography(key, {
+                                            fontFamily:
+                                              OFFER_POPUP_FONT_FAMILIES.find(
+                                                (font) => font.value === value
+                                              )?.value,
+                                          });
+                                        }}
+                                        className="mt-1 w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-sm"
+                                      >
+                                        <option value="">Default</option>
+                                        {OFFER_POPUP_FONT_FAMILIES.filter(
+                                          (font) => font.value !== "inherit"
+                                        ).map((font) => (
+                                          <option
+                                            key={font.value}
+                                            value={font.value}
+                                          >
+                                            {font.label}
+                                          </option>
+                                        ))}
+                                      </select>
+                                    </label>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </details>
+                      ))}
+                    </div>
+                  </section>
 
                   <div className="grid gap-4 md:grid-cols-2">
                     <label className="block">
@@ -447,27 +918,6 @@ export default function WebsiteOfferPopupPage() {
                     </label>
                   </div>
 
-                  <div className="grid gap-4 md:grid-cols-2">
-                    {content.leftPanel.benefits.map((benefit, index) => (
-                      <label className="block" key={index}>
-                        <span className="mb-1.5 block text-sm font-medium text-slate-700">
-                          Benefit {index + 1}
-                        </span>
-                        <input
-                          required
-                          maxLength={80}
-                          value={benefit}
-                          onChange={(event) => {
-                            const benefits = [...content.leftPanel.benefits];
-                            benefits[index] = event.currentTarget.value;
-                            updateLeftPanel({ benefits });
-                          }}
-                          className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-100"
-                        />
-                      </label>
-                    ))}
-                  </div>
-
                   <label className="block">
                     <span className="mb-1.5 block text-sm font-medium text-slate-700">
                       Offer headline
@@ -518,23 +968,19 @@ export default function WebsiteOfferPopupPage() {
                     <span className="mb-1.5 block text-sm font-medium text-slate-700">
                       Popup description
                     </span>
-                    <textarea
-                      required
-                      maxLength={500}
-                      rows={3}
+                    <TipTapRichTextEditor
                       value={content.description}
-                      onChange={(event) =>
+                      onChange={(description) =>
                         activeCityId &&
                         setContentDraft({
                           cityId: activeCityId,
                           content: {
                             ...content,
-                            description: event.currentTarget.value,
+                            description,
                           },
                         })
                       }
-                      className="w-full resize-y rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-100"
-                      placeholder="Enter your contact details and we’ll get back to you shortly."
+                      minHeight={100}
                     />
                   </label>
 
@@ -588,12 +1034,79 @@ export default function WebsiteOfferPopupPage() {
                 </div>
               </form>
 
-              <aside className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm md:p-6">
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  {activeCityName} popup preview
-                </p>
-                <div className="mt-4 grid min-h-[330px] grid-cols-[0.95fr_1.05fr] overflow-hidden rounded-2xl border border-slate-200 shadow-sm">
-                  <section className="relative min-h-[330px] overflow-hidden bg-gradient-to-b from-sky-100 via-sky-50 to-green-50">
+              <aside
+                className={
+                  previewExpanded
+                    ? "fixed inset-3 z-[1200] overflow-y-auto rounded-xl border border-slate-200 bg-white p-5 shadow-2xl md:inset-6 md:p-8"
+                    : "rounded-xl border border-slate-200 bg-white p-5 shadow-sm md:p-6"
+                }
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                      {activeCityName} popup preview
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Desktop and mobile share one layout. Drag items in either
+                      preview to position them.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(["desktop", "mobile"] as const).map((device) => (
+                      <button
+                        key={device}
+                        type="button"
+                        onClick={() => selectPreviewDevice(device)}
+                        aria-pressed={previewDevice === device}
+                        className={`rounded-lg px-3 py-1.5 text-xs font-semibold capitalize transition ${
+                          previewDevice === device
+                            ? "bg-teal-600 text-white"
+                            : "border border-slate-200 text-slate-600 hover:bg-slate-50"
+                        }`}
+                      >
+                        {device}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={resetPreviewLayout}
+                      className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                    >
+                      Reset shared layout
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewExpanded((expanded) => !expanded)}
+                      className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                    >
+                      {previewExpanded ? "Close editor" : "Expand editor"}
+                    </button>
+                  </div>
+                </div>
+                <div
+                  className={`mt-4 grid overflow-hidden rounded-2xl border border-slate-200 shadow-sm ${
+                    previewDevice === "desktop"
+                      ? `grid-cols-[0.95fr_1.05fr] ${
+                          previewExpanded
+                            ? "mx-auto h-[min(82dvh,760px)] min-h-[560px] w-full max-w-[1080px]"
+                          : "h-[330px]"
+                        }`
+                      : `mx-auto w-full max-w-[390px] grid-cols-1 grid-rows-1 ${
+                          previewExpanded
+                            ? "h-[min(82dvh,760px)] min-h-[560px]"
+                          : "h-[520px]"
+                        }`
+                  }`}
+                >
+                  <section
+                    data-offer-layout-panel="left"
+                    className={`${previewStyles.positioningCanvas} relative min-h-0 overflow-hidden ${
+                      previewDevice === "mobile" && previewMobileStep === "form"
+                        ? "hidden"
+                        : "block"
+                    }`}
+                    style={{ backgroundColor: content.colors.leftPanelBackground }}
+                  >
                     {content.leftPanel.backgroundImageUrl && (
                       <Image
                         src={content.leftPanel.backgroundImageUrl}
@@ -605,93 +1118,294 @@ export default function WebsiteOfferPopupPage() {
                     )}
                     <div className="absolute inset-0 bg-gradient-to-b from-white/35 via-transparent to-green-100/60" />
 
-                    <div className="relative z-10 p-2.5">
-                      {content.leftPanel.logoUrl ? (
-                        <Image
-                          src={content.leftPanel.logoUrl}
-                          alt="Urban Cruise"
-                          width={140}
-                          height={42}
-                          className="h-7 w-20 object-contain object-left"
-                        />
-                      ) : (
-                        <p className="text-[9px] font-bold text-teal-700">
-                          UC <span className="text-amber-500">Urban Cruise</span>
+                    <div className="relative z-10 flex flex-col items-start p-2.5">
+                      <div {...getPreviewDragProps("leftVehicleTitle")}>
+                        <p
+                          className="mt-2 text-[9px] font-extrabold italic"
+                          style={{
+                            color: content.colors.bodyText,
+                            ...getPreviewTypographyStyle(
+                              content.typography,
+                              "leftVehicleTitle"
+                            ),
+                          }}
+                        >
+                          {content.leftPanel.vehicleTitle}
                         </p>
-                      )}
-                      <p className="mt-2 text-[9px] font-extrabold italic text-slate-800">
-                        {content.leftPanel.vehicleTitle}
-                      </p>
-                      <p className="mt-1 inline-block -rotate-2 rounded-md bg-gradient-to-r from-green-700 to-green-500 px-2 py-1 text-[11px] font-black italic text-white shadow">
-                        {content.leftPanel.offerLabel}
-                      </p>
-                      <p className="mt-1 text-[7px] font-bold italic text-slate-800">
-                        {content.leftPanel.tagline}
-                      </p>
-                      <span className="mt-1 inline-flex rounded-full bg-white/90 px-2 py-1 text-[8px] font-black text-green-700 shadow">
-                        {content.offerAmount}
-                      </span>
+                      </div>
+                      <div
+                        {...getPreviewDragProps("leftOfferLabel", "inline-block")}
+                      >
+                        <p
+                          className="mt-1 inline-block -rotate-2 rounded-md px-2 py-1 text-[11px] font-black italic text-white shadow"
+                          style={{
+                            backgroundColor: content.colors.offerAccent,
+                            ...getPreviewTypographyStyle(
+                              content.typography,
+                              "leftOfferLabel"
+                            ),
+                          }}
+                        >
+                          {content.leftPanel.offerLabel}
+                        </p>
+                      </div>
+                      <div {...getPreviewDragProps("leftTagline")}>
+                        <p
+                          className="mt-1 text-[7px] font-bold italic"
+                          style={{
+                            color: content.colors.bodyText,
+                            ...getPreviewTypographyStyle(
+                              content.typography,
+                              "leftTagline"
+                            ),
+                          }}
+                        >
+                          {content.leftPanel.tagline}
+                        </p>
+                      </div>
+                      <div
+                        {...getPreviewDragProps(
+                          "leftOfferAmount",
+                          "inline-block"
+                        )}
+                      >
+                        <span
+                          className="mt-1 inline-flex rounded-full bg-white/90 px-2 py-1 text-[8px] font-black shadow"
+                          style={{
+                            color: content.colors.offerAccent,
+                            ...getPreviewTypographyStyle(
+                              content.typography,
+                              "leftOfferAmount"
+                            ),
+                          }}
+                        >
+                          {content.offerAmount}
+                        </span>
+                      </div>
                     </div>
 
-                    <div className="absolute bottom-8 right-1 z-10 h-[38%] w-[94%]">
+                    <div
+                      {...getPreviewDragProps(
+                        "leftVehicleImage",
+                        previewDevice === "mobile"
+                          ? "absolute bottom-16 left-0 right-0 z-10 mx-auto h-[40%] w-[96%]"
+                          : "absolute bottom-8 right-1 z-10 h-[38%] w-[94%]"
+                      )}
+                    >
                       {content.leftPanel.vehicleImageUrl ? (
-                        <Image
-                          src={content.leftPanel.vehicleImageUrl}
-                          alt={content.leftPanel.vehicleTitle}
-                          fill
-                          sizes="(max-width: 1280px) 40vw, 17vw"
-                          className="object-contain object-bottom"
-                        />
+                        <div className="relative h-full w-full">
+                          <Image
+                            src={content.leftPanel.vehicleImageUrl}
+                            alt={content.leftPanel.vehicleTitle}
+                            fill
+                            sizes="(max-width: 1280px) 40vw, 17vw"
+                            className="object-contain object-bottom"
+                          />
+                        </div>
                       ) : (
-                        <div className="flex h-full items-end justify-center pb-2 text-[7px] text-slate-500">
+                        <div
+                          className="flex h-full items-end justify-center pb-2 text-[7px]"
+                          style={{ color: content.colors.bodyText }}
+                        >
                           Vehicle image preview
                         </div>
                       )}
                     </div>
-
-                    <div className="absolute inset-x-1 bottom-1 z-20 grid grid-cols-4 gap-0.5 text-center text-[5px] font-semibold leading-tight text-slate-800">
-                      {content.leftPanel.benefits.map((benefit, index) => (
-                        <span
-                          className="rounded bg-white/60 px-0.5 py-1"
-                          key={`${index}-${benefit}`}
+                    {previewDevice === "mobile" &&
+                      previewMobileStep === "offer" && (
+                        <button
+                          type="button"
+                          onClick={() => setPreviewMobileStep("form")}
+                          className="absolute bottom-3 left-3 right-3 z-30 rounded-full px-3 py-2 text-xs font-bold text-white shadow"
+                          style={{
+                            backgroundColor: content.colors.buttonBackground,
+                            ...getPreviewTypographyStyle(
+                              content.typography,
+                              "formSubmit"
+                            ),
+                          }}
                         >
-                          {benefit}
-                        </span>
-                      ))}
-                    </div>
+                          Get Offer
+                        </button>
+                      )}
                   </section>
 
-                  <section className="relative flex min-w-0 flex-col items-center justify-center bg-white px-2 py-8 text-center">
+                  <section
+                    data-offer-layout-panel="right"
+                    className={`${previewStyles.positioningCanvas} relative min-w-0 flex-col items-center justify-start overflow-hidden px-2 pb-3 pt-4 text-center ${
+                      previewDevice === "mobile" && previewMobileStep === "offer"
+                        ? "hidden"
+                        : "flex"
+                    }`}
+                    style={{ backgroundColor: content.colors.formBackground }}
+                  >
+                    {previewDevice === "mobile" &&
+                      previewMobileStep === "form" && (
+                        <button
+                          type="button"
+                          onClick={() => setPreviewMobileStep("offer")}
+                          className="mb-2 inline-flex items-center gap-1 self-start rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[9px] font-semibold text-slate-700 shadow-sm"
+                        >
+                          ← Back to offer
+                        </button>
+                      )}
                     <span className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full border border-slate-200 text-[10px] font-bold text-slate-700 shadow-sm">
                       ×
                     </span>
-                    <p className="text-[11px] font-extrabold text-slate-900">
-                      Get Exclusive
-                    </p>
-                    <p className="mt-1 break-words text-[11px] font-extrabold leading-tight text-green-700">
-                      {content.headline || "Your offer headline"}
-                    </p>
-                    <div className="mx-auto mt-2 h-0.5 w-10 rounded-full bg-orange-400" />
-                    <p className="mt-2 break-words text-[7px] leading-relaxed text-slate-600">
-                      {content.description || "Your popup description"}
-                    </p>
-                    <span className="mt-2 inline-flex rounded-full bg-amber-50 px-2 py-1 text-[8px] font-extrabold text-green-700">
-                      {content.offerAmount || "Offer amount"}
-                    </span>
+                    <div
+                      {...getPreviewDragProps("formLogo", "mb-3")}
+                    >
+                      {content.leftPanel.logoUrl ? (
+                        <Image
+                          src={content.leftPanel.logoUrl}
+                          alt="Urban Cruise"
+                          width={190}
+                          height={45}
+                          className="h-12 w-20 object-contain"
+                        />
+                      ) : (
+                        <div className="flex h-12 w-20 flex-col items-center justify-center leading-none">
+                          <span className="text-[11px] font-black text-emerald-600">
+                            UC
+                          </span>
+                          <span className="mt-1 text-[8px] font-bold text-amber-500">
+                            Urban Cruise
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                    <div {...getPreviewDragProps("formIntro")}>
+                      <p
+                        className="text-[11px] font-extrabold"
+                        style={{
+                          color: content.colors.bodyText,
+                          ...getPreviewTypographyStyle(
+                            content.typography,
+                            "formIntro"
+                          ),
+                        }}
+                      >
+                        Get Exclusive
+                      </p>
+                    </div>
+                    <div
+                      {...getPreviewDragProps("formHeadline", "w-full")}
+                    >
+                      <p
+                        className="mt-1 break-words text-[11px] font-extrabold leading-tight"
+                        style={{
+                          color: content.colors.headingText,
+                          ...getPreviewTypographyStyle(
+                            content.typography,
+                            "formHeadline"
+                          ),
+                        }}
+                      >
+                        {content.headline || "Your offer headline"}
+                      </p>
+                    </div>
+                    <div
+                      {...getPreviewDragProps(
+                        "formDivider",
+                        "mx-auto"
+                      )}
+                    >
+                      <div
+                        className="mx-auto mt-2 h-0.5 w-10 rounded-full"
+                        style={{ backgroundColor: content.colors.offerAccent }}
+                      />
+                    </div>
+                    <div
+                      {...getPreviewDragProps("formDescription", "w-full")}
+                    >
+                      <p
+                        className="mt-2 break-words text-[7px] leading-relaxed"
+                        style={{
+                          color: content.colors.bodyText,
+                          ...getPreviewTypographyStyle(
+                            content.typography,
+                            "formDescription"
+                          ),
+                        }}
+                      >
+                        {content.description || "Your popup description"}
+                      </p>
+                    </div>
                     <div className="mt-3 w-full space-y-1.5">
-                      <div className="rounded-full border border-slate-200 px-2 py-1.5 text-left text-[7px] text-slate-400">
-                        Your Name
+                      <div
+                        {...getPreviewDragProps(
+                          "formNameField",
+                          "w-full"
+                        )}
+                      >
+                        <div
+                          className="rounded-full border px-2 py-1.5 text-left text-[7px] text-slate-400"
+                          style={{
+                            backgroundColor: content.colors.fieldBackground,
+                            borderColor: content.colors.fieldBorder,
+                            ...getPreviewTypographyStyle(
+                              content.typography,
+                              "formNameField"
+                            ),
+                          }}
+                        >
+                          Your Name
+                        </div>
                       </div>
-                      <div className="rounded-full border border-slate-200 px-2 py-1.5 text-left text-[7px] text-slate-400">
-                        Phone Number
+                      <div
+                        {...getPreviewDragProps(
+                          "formPhoneField",
+                          "w-full"
+                        )}
+                      >
+                        <div
+                          className="rounded-full border px-2 py-1.5 text-left text-[7px] text-slate-400"
+                          style={{
+                            backgroundColor: content.colors.fieldBackground,
+                            borderColor: content.colors.fieldBorder,
+                            ...getPreviewTypographyStyle(
+                              content.typography,
+                              "formPhoneField"
+                            ),
+                          }}
+                        >
+                          Phone Number
+                        </div>
                       </div>
-                      <div className="rounded-full bg-gradient-to-r from-green-500 to-green-700 px-2 py-2 text-[9px] font-bold text-white shadow">
-                        Get Offer
+                      <div
+                        {...getPreviewDragProps(
+                          "formSubmit",
+                          "w-full"
+                        )}
+                      >
+                        <div
+                          className="rounded-full px-2 py-2 text-[9px] font-bold text-white shadow"
+                          style={{
+                            backgroundColor: content.colors.buttonBackground,
+                            ...getPreviewTypographyStyle(
+                              content.typography,
+                              "formSubmit"
+                            ),
+                          }}
+                        >
+                          Get Offer
+                        </div>
                       </div>
                     </div>
-                    <p className="mt-2 text-[6px] text-slate-500">
-                      Your information is safe with us.
-                    </p>
+                    <div {...getPreviewDragProps("formSecurity")}>
+                      <p
+                        className="mt-2 text-[6px]"
+                        style={{
+                          color: content.colors.bodyText,
+                          ...getPreviewTypographyStyle(
+                            content.typography,
+                            "formSecurity"
+                          ),
+                        }}
+                      >
+                        Your information is safe with us.
+                      </p>
+                    </div>
                   </section>
                 </div>
                 <p className="mt-3 text-xs leading-relaxed text-slate-500">

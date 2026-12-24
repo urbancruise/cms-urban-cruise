@@ -13,6 +13,7 @@ import { fetcher } from "@/lib/swr-config";
 import { api } from "@/lib/api";
 import { useAuth } from "@/app/context/AuthContext";
 import ImageUpload from "@/app/components/UI/ImageUpload";
+import TipTapRichTextEditor from "@/app/components/UI/TipTapRichTextEditor";
 import {
   Field,
   FormEditor,
@@ -1579,13 +1580,12 @@ function ServiceSectionEditor({
           subtitlePlaceholder="Choose the right vehicle for your trip"
         />
         <Field label="Description">
-          <textarea
+          <TipTapRichTextEditor
             value={readText(section.description)}
-            onChange={(event) =>
-              onChange({ ...section, description: event.target.value })
+            onChange={(description) =>
+              onChange({ ...section, description })
             }
-            className={inputCls}
-            rows={3}
+            minHeight={110}
           />
         </Field>
         <RichList<ServiceCard>
@@ -1619,13 +1619,12 @@ function ServiceSectionEditor({
                 />
               </div>
               <Field label="Description">
-                <textarea
+                <TipTapRichTextEditor
                   value={card.description}
-                  onChange={(event) =>
-                    updateCard({ ...card, description: event.target.value })
+                  onChange={(description) =>
+                    updateCard({ ...card, description })
                   }
-                  className={inputCls}
-                  rows={3}
+                  minHeight={90}
                 />
               </Field>
               <ImageUpload
@@ -1744,12 +1743,10 @@ function ServiceSectionEditor({
           onChange={(items) => update("paragraphs", items)}
           emptyItem=""
           renderItem={(paragraph, updateParagraph) => (
-            <textarea
+            <TipTapRichTextEditor
               value={paragraph}
-              onChange={(event) => updateParagraph(event.target.value)}
-              className={inputCls}
-              rows={3}
-              placeholder="Write a paragraph..."
+              onChange={updateParagraph}
+              minHeight={100}
             />
           )}
         />
@@ -1769,13 +1766,12 @@ function ServiceSectionEditor({
           subtitlePlaceholder="Discover the Wild Heart of Jim Corbett"
         />
         <Field label="Description">
-          <textarea
+          <TipTapRichTextEditor
             value={readText(section.description)}
-            onChange={(event) =>
-              onChange({ ...section, description: event.target.value })
+            onChange={(description) =>
+              onChange({ ...section, description })
             }
-            className={inputCls}
-            rows={3}
+            minHeight={110}
           />
         </Field>
         <RichList<WildlifeAnimal>
@@ -1854,13 +1850,12 @@ function ServiceSectionEditor({
           </div>
         )}
         <Field label="Description">
-          <textarea
+          <TipTapRichTextEditor
             value={readText(section.description)}
-            onChange={(event) =>
-              onChange({ ...section, description: event.target.value })
+            onChange={(description) =>
+              onChange({ ...section, description })
             }
-            className={inputCls}
-            rows={3}
+            minHeight={110}
           />
         </Field>
         <RichList<SafariZone>
@@ -1937,13 +1932,12 @@ function ServiceSectionEditor({
                 />
               </div>
               <Field label="Description">
-                <textarea
+                <TipTapRichTextEditor
                   value={zone.description}
-                  onChange={(event) =>
-                    updateZone({ ...zone, description: event.target.value })
+                  onChange={(description) =>
+                    updateZone({ ...zone, description })
                   }
-                  className={inputCls}
-                  rows={3}
+                  minHeight={90}
                 />
               </Field>
             </div>
@@ -1965,13 +1959,12 @@ function ServiceSectionEditor({
           subtitlePlaceholder="Find Your Perfect Jungle Adventure"
         />
         <Field label="Description">
-          <textarea
+          <TipTapRichTextEditor
             value={readText(section.description)}
-            onChange={(event) =>
-              onChange({ ...section, description: event.target.value })
+            onChange={(description) =>
+              onChange({ ...section, description })
             }
-            className={inputCls}
-            rows={3}
+            minHeight={110}
           />
         </Field>
         <RichList<SafariTypeEntry>
@@ -2043,13 +2036,12 @@ function ServiceSectionEditor({
           subtitlePlaceholder="Find a Trusted Platform for Your Safari"
         />
         <Field label="Description">
-          <textarea
+          <TipTapRichTextEditor
             value={readText(section.description)}
-            onChange={(event) =>
-              onChange({ ...section, description: event.target.value })
+            onChange={(description) =>
+              onChange({ ...section, description })
             }
-            className={inputCls}
-            rows={3}
+            minHeight={110}
           />
         </Field>
         <RichList<SafariPlatform>
@@ -2074,16 +2066,12 @@ function ServiceSectionEditor({
                 />
               </div>
               <Field label="Description">
-                <textarea
+                <TipTapRichTextEditor
                   value={platform.description}
-                  onChange={(event) =>
-                    updatePlatform({
-                      ...platform,
-                      description: event.target.value,
-                    })
+                  onChange={(description) =>
+                    updatePlatform({ ...platform, description })
                   }
-                  className={inputCls}
-                  rows={2}
+                  minHeight={90}
                 />
               </Field>
               <TextInput
@@ -2111,13 +2099,12 @@ function ServiceSectionEditor({
           subtitlePlaceholder="Find Your Perfect Stay in the Wild"
         />
         <Field label="Description">
-          <textarea
+          <TipTapRichTextEditor
             value={readText(section.description)}
-            onChange={(event) =>
-              onChange({ ...section, description: event.target.value })
+            onChange={(description) =>
+              onChange({ ...section, description })
             }
-            className={inputCls}
-            rows={3}
+            minHeight={110}
           />
         </Field>
         <Field label="Filters (comma separated)">
@@ -2247,13 +2234,12 @@ function ServiceSectionEditor({
           subtitlePlaceholder="Make More of Your Corbett Getaway"
         />
         <Field label="Description">
-          <textarea
+          <TipTapRichTextEditor
             value={readText(section.description)}
-            onChange={(event) =>
-              onChange({ ...section, description: event.target.value })
+            onChange={(description) =>
+              onChange({ ...section, description })
             }
-            className={inputCls}
-            rows={3}
+            minHeight={110}
           />
         </Field>
         <RichList<TouristAttraction>
@@ -2297,16 +2283,12 @@ function ServiceSectionEditor({
                 }
               />
               <Field label="Description">
-                <textarea
+                <TipTapRichTextEditor
                   value={attraction.description}
-                  onChange={(event) =>
-                    updateAttraction({
-                      ...attraction,
-                      description: event.target.value,
-                    })
+                  onChange={(description) =>
+                    updateAttraction({ ...attraction, description })
                   }
-                  className={inputCls}
-                  rows={3}
+                  minHeight={90}
                 />
               </Field>
             </div>
@@ -2416,11 +2398,10 @@ function DoDhamHotelsEditor({
         subtitlePlaceholder="Comfortable Stays Along Your Journey"
       />
       <Field label="Description">
-        <textarea
+        <TipTapRichTextEditor
           value={readText(section.description)}
-          onChange={(event) => update("description", event.target.value)}
-          className={inputCls}
-          rows={3}
+          onChange={(description) => update("description", description)}
+          minHeight={110}
         />
       </Field>
       <RichList<DoDhamHotel>
@@ -2480,13 +2461,12 @@ function DoDhamHotelsEditor({
               aspect="16 / 10"
             />
             <Field label="Description">
-              <textarea
+              <TipTapRichTextEditor
                 value={readText(hotel.description)}
-                onChange={(event) =>
-                  updateHotel({ ...hotel, description: event.target.value })
+                onChange={(description) =>
+                  updateHotel({ ...hotel, description })
                 }
-                className={inputCls}
-                rows={3}
+                minHeight={90}
               />
             </Field>
           </div>
@@ -2519,11 +2499,10 @@ function VehiclePackageEditor({
         subtitlePlaceholder="Char Dham Yatra & Do Dham Yatra packages"
       />
       <Field label="Description">
-        <textarea
+        <TipTapRichTextEditor
           value={readText(section.description)}
-          onChange={(event) => update("description", event.target.value)}
-          className={inputCls}
-          rows={3}
+          onChange={(description) => update("description", description)}
+          minHeight={110}
         />
       </Field>
       <div className="space-y-3">
@@ -2667,11 +2646,10 @@ function PilgrimagePlacesEditor({
         subtitlePlaceholder="Explore Sacred Destinations Across India"
       />
       <Field label="Description">
-        <textarea
+        <TipTapRichTextEditor
           value={readText(section.description)}
-          onChange={(event) => update("description", event.target.value)}
-          className={inputCls}
-          rows={3}
+          onChange={(description) => update("description", description)}
+          minHeight={110}
         />
       </Field>
       <RichList<PilgrimagePlace>
@@ -2694,13 +2672,12 @@ function PilgrimagePlacesEditor({
               placeholder="Varanasi"
             />
             <Field label="Description">
-              <textarea
+              <TipTapRichTextEditor
                 value={readText(place.description)}
-                onChange={(event) =>
-                  updatePlace({ ...place, description: event.target.value })
+                onChange={(description) =>
+                  updatePlace({ ...place, description })
                 }
-                className={inputCls}
-                rows={3}
+                minHeight={90}
               />
             </Field>
             <ImageUpload
@@ -2801,11 +2778,10 @@ function DoDhamCardSectionEditor({
         subtitlePlaceholder={heading.subtitle}
       />
       <Field label="Description">
-        <textarea
+        <TipTapRichTextEditor
           value={readText(section.description)}
-          onChange={(event) => update("description", event.target.value)}
-          className={inputCls}
-          rows={3}
+          onChange={(description) => update("description", description)}
+          minHeight={110}
         />
       </Field>
       <RichList<DoDhamTourCard>
@@ -2845,13 +2821,10 @@ function DoDhamCardSectionEditor({
                     placeholder="Complete 7-8 Day Journey"
                   />
                   <Field label="Description">
-                    <textarea
+                    <TipTapRichTextEditor
                       value={readText(item.detail)}
-                      onChange={(event) =>
-                        updateItem({ ...item, detail: event.target.value })
-                      }
-                      className={inputCls}
-                      rows={3}
+                      onChange={(detail) => updateItem({ ...item, detail })}
+                      minHeight={90}
                     />
                   </Field>
                 </div>

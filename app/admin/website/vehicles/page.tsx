@@ -19,8 +19,10 @@ import {
 import { CardGridSkeleton } from "@/app/components/UI/PageSkeletons";
 import { useAuth } from "@/app/context/AuthContext";
 import { api } from "@/lib/api";
+import TipTapRichTextEditor from "@/app/components/UI/TipTapRichTextEditor";
 import { getErrorMessage } from "@/lib/error-message";
 import { isJsonObject, isJsonValue, type JsonObject, type JsonValue } from "@/lib/json";
+import { sanitizeWebsiteBlogHtml } from "@/lib/website-blog-html";
 
 const ImageUpload = dynamic(() => import("@/app/components/UI/ImageUpload"));
 const FormEditor = dynamic(() =>
@@ -989,12 +991,10 @@ function MetaEditor({
       </div>
 
       <Field label="Description">
-        <textarea
-          rows={3}
+        <TipTapRichTextEditor
           value={meta.description || ""}
-          onChange={(e) => setMeta({ ...meta, description: e.target.value })}
-          className={inputCls}
-          placeholder="Short description shown on the hero card"
+          onChange={(description) => setMeta({ ...meta, description })}
+          minHeight={110}
         />
       </Field>
 
@@ -1221,9 +1221,12 @@ function VisualPreview({
                 <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1">
                   Description
                 </p>
-                <p className="text-sm text-slate-700 whitespace-pre-wrap leading-relaxed">
-                  {meta.description}
-                </p>
+                <div
+                  className="text-sm leading-relaxed text-slate-700 [&_p]:my-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5"
+                  dangerouslySetInnerHTML={{
+                    __html: sanitizeWebsiteBlogHtml(meta.description),
+                  }}
+                />
               </div>
             )}
 

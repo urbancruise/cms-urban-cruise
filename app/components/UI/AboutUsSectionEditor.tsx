@@ -9,6 +9,7 @@ import {
   StringList,
 } from "./SectionEditors";
 import CareerRoleSectionEditor from "./CareerRoleSectionEditor";
+import TipTapRichTextEditor from "./TipTapRichTextEditor";
 
 type SectionValue = Record<string, unknown>;
 type Row = Record<string, string>;
@@ -278,11 +279,10 @@ export default function AboutUsSectionEditor({
   );
   const textArea = (label: string, key: string, rows = 4) => (
     <Field label={label}>
-      <textarea
+      <TipTapRichTextEditor
         value={text(key)}
-        onChange={(event) => set(key, event.target.value)}
-        className={`${inputCls} min-h-[6rem] resize-y`}
-        rows={rows}
+        onChange={(value) => set(key, value)}
+        minHeight={rows * 24}
       />
     </Field>
   );
@@ -393,13 +393,10 @@ export default function AboutUsSectionEditor({
                     />
                   </Field>
                   <Field label="Card description">
-                    <textarea
+                    <TipTapRichTextEditor
                       value={item.text || ""}
-                      onChange={(event) =>
-                        update({ ...item, text: event.target.value })
-                      }
-                      className={`${inputCls} min-h-[5rem] resize-y`}
-                      rows={3}
+                      onChange={(text) => update({ ...item, text })}
+                      minHeight={72}
                     />
                   </Field>
                 </div>
@@ -481,18 +478,16 @@ export default function AboutUsSectionEditor({
                 </Field>
               </div>
               <Field label="Card hover description">
-                <textarea
+                <TipTapRichTextEditor
                   value={department.description}
-                  onChange={(event) =>
+                  onChange={(description) =>
                     updateDepartmentCard(
                       department.id,
                       "description",
-                      event.target.value
+                      description
                     )
                   }
-                  className={`${inputCls} min-h-[5rem] resize-y`}
-                  rows={3}
-                  placeholder={DEFAULT_CAREER_DEPARTMENTS[index].description}
+                  minHeight={72}
                 />
               </Field>
             </div>
@@ -555,14 +550,10 @@ export default function AboutUsSectionEditor({
                 />
               </Field>
               <Field label="Step description">
-                <textarea
+                <TipTapRichTextEditor
                   value={item.text || ""}
-                  onChange={(event) =>
-                    update({ ...item, text: event.target.value })
-                  }
-                  className={`${inputCls} min-h-[5rem] resize-y`}
-                  rows={3}
-                  placeholder="Describe what happens during this step"
+                  onChange={(text) => update({ ...item, text })}
+                  minHeight={72}
                 />
               </Field>
             </div>
@@ -709,13 +700,10 @@ export default function AboutUsSectionEditor({
                 />
               </Field>
               <Field label="Step description">
-                <textarea
+                <TipTapRichTextEditor
                   value={item.description || ""}
-                  onChange={(event) =>
-                    update({ ...item, description: event.target.value })
-                  }
-                  className={`${inputCls} min-h-[5rem] resize-y`}
-                  rows={2}
+                  onChange={(description) => update({ ...item, description })}
+                  minHeight={64}
                 />
               </Field>
             </div>
@@ -773,13 +761,10 @@ export default function AboutUsSectionEditor({
                 />
               </Field>
               <Field label="Step description">
-                <textarea
+                <TipTapRichTextEditor
                   value={item.description || ""}
-                  onChange={(event) =>
-                    update({ ...item, description: event.target.value })
-                  }
-                  className={`${inputCls} min-h-[5rem] resize-y`}
-                  rows={2}
+                  onChange={(description) => update({ ...item, description })}
+                  minHeight={64}
                 />
               </Field>
             </div>
@@ -1019,13 +1004,10 @@ export default function AboutUsSectionEditor({
               </Field>
               <div className="sm:col-span-2">
                 <Field label="Review">
-                  <textarea
+                  <TipTapRichTextEditor
                     value={item.content}
-                    onChange={(event) =>
-                      update({ ...item, content: event.target.value })
-                    }
-                    className={`${inputCls} min-h-[6rem] resize-y`}
-                    rows={3}
+                    onChange={(content) => update({ ...item, content })}
+                    minHeight={72}
                   />
                 </Field>
               </div>

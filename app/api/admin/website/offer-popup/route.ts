@@ -7,6 +7,13 @@ import { rateLimit } from "@/lib/rate-limit";
 import { revalidateWebsite } from "@/lib/revalidate";
 import { requireWebsiteCityAccess } from "@/lib/website-city-access";
 import { WEBSITE_PAGE_PERMISSIONS } from "@/lib/website-page-permissions";
+import { OfferPopupColorsSchema } from "@/lib/offer-popup-colors";
+import { OfferPopupLayoutSchema } from "@/lib/offer-popup-layout";
+import { OfferPopupTypographySchema } from "@/lib/offer-popup-typography";
+import {
+  sanitizeWebsiteBlogHtml,
+  websiteBlogPlainTextLength,
+} from "@/lib/website-blog-html";
 
 interface OfferPopupRow extends RowDataPacket {
   content: unknown;
@@ -44,10 +51,21 @@ const OfferLeftPanelSchema = z.object({
 const OfferPopupContentSchema = z.object({
   headline: z.string().trim().min(1).max(255),
   offerAmount: z.string().trim().min(1).max(100),
-  description: z.string().trim().min(1).max(500),
+  description: z
+    .string()
+    .trim()
+    .min(1)
+    .max(5000)
+    .refine(
+      (description) => websiteBlogPlainTextLength(description) <= 500,
+      "Popup description must be 500 characters or fewer."
+    ),
   leftPanel: OfferLeftPanelSchema.optional(),
   leftImageUrl: OfferImageUrlSchema.nullable().optional(),
   leftImagePublicId: z.string().trim().min(1).max(255).nullable().optional(),
+  colors: OfferPopupColorsSchema.optional(),
+  layout: OfferPopupLayoutSchema.optional(),
+  typography: OfferPopupTypographySchema.optional(),
 });
 
 const OfferPopupUpdateSchema = z.object({
@@ -178,7 +196,12 @@ export async function PUT(request: NextRequest) {
          updated_by = VALUES(updated_by)`,
       [
         parsed.data.cityId,
-        JSON.stringify(parsed.data.content),
+        JSON.stringify({
+          ...parsed.data.content,
+          description: sanitizeWebsiteBlogHtml(
+            parsed.data.content.description
+          ),
+        }),
         parsed.data.status,
         user.userId,
       ]

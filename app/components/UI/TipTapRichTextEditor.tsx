@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { TableKit } from "@tiptap/extension-table";
@@ -35,9 +35,23 @@ import {
 } from "react-icons/md";
 import { api } from "@/lib/api";
 
-interface BlogRichTextEditorProps {
+interface TipTapRichTextEditorProps {
   value: string;
   onChange: (value: string) => void;
+  minHeight?: number;
+}
+
+function toEditorContent(value: string): string {
+  if (!value) return "";
+  if (/<\/?[a-z][\s\S]*>/i.test(value)) return value;
+
+  const escaped = value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+  return `<p>${escaped.replace(/\r?\n/g, "<br>")}</p>`;
 }
 
 function ToolbarButton({
@@ -71,10 +85,11 @@ function ToolbarButton({
   );
 }
 
-export default function BlogRichTextEditor({
+export default function TipTapRichTextEditor({
   value,
   onChange,
-}: BlogRichTextEditorProps) {
+  minHeight = 220,
+}: TipTapRichTextEditorProps) {
   const imageInput = useRef<HTMLInputElement>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [uploadError, setUploadError] = useState("");
@@ -99,15 +114,23 @@ export default function BlogRichTextEditor({
       Superscript,
       TextAlign.configure({ types: ["heading", "paragraph"] }),
     ],
-    content: value,
+    content: toEditorContent(value),
     onUpdate: ({ editor: currentEditor }) => onChange(currentEditor.getHTML()),
     editorProps: {
       attributes: {
         class:
-          "min-h-[220px] px-4 py-3 text-sm text-slate-800 outline-none [&_p]:my-2 [&_h2]:my-3 [&_h2]:text-xl [&_h2]:font-bold [&_h3]:my-3 [&_h3]:text-lg [&_h3]:font-semibold [&_h4]:my-2 [&_h4]:font-semibold [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-6 [&_blockquote]:my-3 [&_blockquote]:border-l-4 [&_blockquote]:border-slate-300 [&_blockquote]:pl-4 [&_blockquote]:italic [&_pre]:my-3 [&_pre]:overflow-x-auto [&_pre]:rounded [&_pre]:bg-slate-100 [&_pre]:p-3 [&_code]:rounded [&_code]:bg-slate-100 [&_code]:px-1 [&_a]:text-teal-700 [&_a]:underline [&_mark]:bg-yellow-200 [&_table]:my-3 [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:border-slate-300 [&_th]:bg-slate-50 [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_td]:border [&_td]:border-slate-300 [&_td]:px-2 [&_td]:py-1",
+          "px-4 py-3 text-sm text-slate-800 outline-none [&_p]:my-2 [&_h2]:my-3 [&_h2]:text-xl [&_h2]:font-bold [&_h3]:my-3 [&_h3]:text-lg [&_h3]:font-semibold [&_h4]:my-2 [&_h4]:font-semibold [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-6 [&_blockquote]:my-3 [&_blockquote]:border-l-4 [&_blockquote]:border-slate-300 [&_blockquote]:pl-4 [&_blockquote]:italic [&_pre]:my-3 [&_pre]:overflow-x-auto [&_pre]:rounded [&_pre]:bg-slate-100 [&_pre]:p-3 [&_code]:rounded [&_code]:bg-slate-100 [&_code]:px-1 [&_a]:text-teal-700 [&_a]:underline [&_mark]:bg-yellow-200 [&_table]:my-3 [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:border-slate-300 [&_th]:bg-slate-50 [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_td]:border [&_td]:border-slate-300 [&_td]:px-2 [&_td]:py-1",
+        style: `min-height: ${minHeight}px`,
       },
     },
   });
+
+  const normalizedValue = toEditorContent(value);
+  useEffect(() => {
+    if (editor && editor.getHTML() !== normalizedValue) {
+      editor.commands.setContent(normalizedValue, { emitUpdate: false });
+    }
+  }, [editor, normalizedValue]);
 
   const addImage = async (file?: File) => {
     if (!file || !editor) return;

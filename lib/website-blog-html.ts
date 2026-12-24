@@ -78,3 +78,13 @@ export function hasWebsiteBlogText(value: string): boolean {
     .replace(/&nbsp;|&#160;/gi, " ")
     .trim().length > 0;
 }
+
+export function websiteBlogPlainTextLength(value: string): number {
+  return sanitizeHtml(value, {
+    allowedTags: [],
+    allowedAttributes: {},
+  })
+    .replace(/&nbsp;|&#160;/gi, " ")
+    .replace(/&(?:#x?[0-9a-f]+|[a-z][a-z0-9]+);/gi, "x")
+    .trim().length;
+}
